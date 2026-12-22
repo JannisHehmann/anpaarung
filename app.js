@@ -178,9 +178,10 @@ function kuehe() {
   const z = S.kuehe, gs = new Map(gesext().tiere.map(x => [x.kennung, x]));
   const F = {alle: () => 1, melk: t => t.laktation, jung: t => !t.laktation, gesext: t => gs.get(t.kennung)?.gewaehlt, rot: t => selVon(t.kennung)?.ampel === "rot"};
   suchliste(z, "Stallnummer, Name, Ohrmarke", [["alle", "Alle"], ["melk", "Kühe"], ["jung", "Jungvieh"], ["gesext", "Gesext"], ["rot", "Schwach"]], seg(DS_WAHL, "kuehe"), () => {
+    const ds = auswahl(rechner(), {gruppe: "alle", nach: "index", tiere: "alle", anteil: 20}).alle;
     const l = rechner().aktive.filter(F[z.f]).map(t => [trifft(t, z.q), t]).filter(x => x[0]), ix = t => selVon(t.kennung)?.index ?? -999;
     l.sort((a, b) => b[0] - a[0] || (z.s === "ix" ? ix(b[1]) - ix(a[1]) : 0) || nachNr(a[1], b[1]));
-    return `<div class="reihe zw fein leise" style="margin:.2rem .2rem .5rem"><span>${l.length === 1 ? "1 Tier" : l.length + " Tiere"}</span><button class="zweit" style="min-height:44px;padding:.2rem .8rem" data-s="${z.s === "ix" ? "nr" : "ix"}">Sortiert nach ${z.s === "ix" ? "Index" : "Stallnummer"}</button></div>
+    return `${ds.length && !z.q && z.f === "alle" ? `<a class="karte ds" href="#/durchschnitt"><span class="rang">Ø</span><span class="mi"><b>Deine Durchschnittskuh</b><small>RZG ${zahl(schnitt(ds, "RZG"), 1, 1)} · RZ€ ${zahl(schnitt(ds, "RZEURO"), 0)} · aus ${ds.length} Tieren</small></span>${icon("pfeil")}</a>` : ""}<div class="reihe zw fein leise" style="margin:.2rem .2rem .5rem"><span>${l.length === 1 ? "1 Tier" : l.length + " Tiere"}</span><button class="zweit" style="min-height:44px;padding:.2rem .8rem" data-s="${z.s === "ix" ? "nr" : "ix"}">Sortiert nach ${z.s === "ix" ? "Index" : "Stallnummer"}</button></div>
       ${l.length ? `<div class="liste breitliste">${l.map(([, t]) => { const x = selVon(t.kennung); return kuhzeile(t, `<span class="reihe" style="gap:.45rem;flex-wrap:nowrap">${gs.get(t.kennung)?.gewaehlt ? `<span class="mk tk">♀</span>` : ""}<span class="wert">${zahl(x?.index, 1, 1)}</span>${punkt(x?.ampel || "grau")}</span>`) }).join("")}</div>` : '<p class="laedt">Kein Tier gefunden.</p>'}`;
   });
 }
@@ -414,7 +415,7 @@ function mehr() {
   const r = rechner(), s = selektion(), ix = s.filter(x => !x.fehlt).map(x => x.index), zeile = (ziel, n, t) => `<a href="#/${ziel}"><span class="mi"><b>${n}</b><small>${t}</small></span>${icon("pfeil")}</a>`, juengst = art => D.herde.tiere.filter(t => t.art === art && t.st && !t.abgang).reduce((a, t) => t.st > a ? t.st : a, "");
   app.innerHTML = `${V?.fehler && V.fehler.art !== "netz" ? hinweis("Abgleich: " + h(V.fehler.text)) : ""}${!V && sicherungFaellig() ? hinweis(D.eigenes.sicherung ? `Letzte Sicherung am ${tag(D.eigenes.sicherung)}. Seitdem hast du etwas geändert.` : "Deine Eingaben sind noch nicht gesichert.") : ""}
     <section class="karte"><h2>Deine Herde</h2><div class="kz"><div><b>${r.aktive.filter(t => t.laktation).length}</b><span>Kühe</span></div><div><b>${r.aktive.filter(t => !t.laktation).length}</b><span>Jungtiere</span></div><div><b>${r.bullen.length}</b><span>einsetzbare Bullen</span></div></div><p class="fein leise">Zuchtwerte: Kühe bis ${tag(juengst("kuh"))}, Bullen bis ${tag(juengst("bulle"))}. ${s.length - ix.length} Tiere ohne ausreichende Zuchtwerte oder anderer Rasse.</p></section>
-    <div class="liste">${zeile("abgleich", "PC und Handy abgleichen", V ? abText() : "Noch nicht eingerichtet")}${zeile("daten", "Daten sichern und einlesen", "Sicherung, neuer Stand vom PC")}${zeile("durchschnitt", "Durchschnitt der Herde", "Deine Betriebskuh im linearen Profil")}${zeile("festgehalten", "Festgehaltene Anpaarungen", D.eigenes.anpaarungen.length === 1 ? "1 Eintrag" : D.eigenes.anpaarungen.length + " Einträge")}</div>
+    <div class="liste">${zeile("abgleich", "PC und Handy abgleichen", V ? abText() : "Noch nicht eingerichtet")}${zeile("daten", "Daten sichern und einlesen", "Sicherung, neuer Stand vom PC")}${zeile("durchschnitt", "Deine Durchschnittskuh", "Mittel aller Zuchtwerte deiner Herde")}${zeile("festgehalten", "Festgehaltene Anpaarungen", D.eigenes.anpaarungen.length === 1 ? "1 Eintrag" : D.eigenes.anpaarungen.length + " Einträge")}</div>
     <div class="liste">${zeile("zuchtziel", "Zuchtziel", h(r.variante.name))}${zeile("merkmale", "Ziel und Grenze je Merkmal", "Optimum, Problemschwelle und Ausschluss")}${zeile("grenzen", "Grenzen und Regeln", Object.keys(A.einst.grenzen).length ? Object.keys(A.einst.grenzen).length + " harte Grenzen gesetzt" : "Keine harte Grenze gesetzt")}${zeile("annahmen", "Selektion, gesext, Preise", `Schwächste ${zahl(A.einst.selektion.anteil)} %, gesext ${zahl(A.einst.gesext.anteil)} %`)}</div>
     <p class="fein leise" style="text-align:center">${V ? "Die Daten liegen auf deinen Geräten und in deinem privaten GitHub-Projekt." : "Alle Daten liegen nur auf diesem Gerät."}</p>`;
 }
@@ -514,10 +515,10 @@ function durchschnitt() {
   if (!teil.length) app.innerHTML = oben + '<p class="laedt">Keine Tiere mit genomischem Zuchtwert.</p>' + felder;
   else {
     const ix = l => l.reduce((a, t) => a + r.index(t.w), 0) / l.length, kz = (n, f, form) => `<div><b>${form(f(teil))}</b><span>${n}</span>${ganz ? "" : `<br><small class="leise">Herde ${form(f(alle))}</small>`}</div>`, eins = x => zahl(x, 1, 1);
-    app.innerHTML = `${oben}<section class="karte steck" style="margin-top:.7rem"><h2>${ganz ? "Deine Betriebsdurchschnittskuh" : h(titel)}</h2><p class="fein leise">Mittel aus ${teil.length}${ganz ? "" : ` von ${alle.length}`} Tieren mit genomischem Zuchtwert${ganz ? "" : ", verglichen mit allen davon"}.</p><div class="kz">${kz("Zuchtziel-Index", ix, eins)}${kz("RZG", l => schnitt(l, "RZG"), eins)}${kz("RZ€", l => schnitt(l, "RZEURO"), x => zahl(x, 0))}</div></section>
+    app.innerHTML = `${oben}<section class="karte steck" style="margin-top:.7rem"><h2>${ganz ? "Deine Durchschnittskuh" : h(titel)}</h2><p class="fein leise">Mittel aus ${teil.length}${ganz ? "" : ` von ${alle.length}`} Tieren mit genomischem Zuchtwert${ganz ? "" : ", verglichen mit allen davon"}.</p><div class="kz">${kz("Zuchtziel-Index", ix, eins)}${kz("RZG", l => schnitt(l, "RZG"), eins)}${kz("RZ€", l => schnitt(l, "RZEURO"), x => zahl(x, 0))}</div></section>
     <section class="karte"><h2>Lineares Profil</h2><div class="seg">${[["exterieur", "Exterieur"], ["leistung", "Leistung"], ["gesundheit", "Gesundheit"]].map(([x, n]) => `<button type="button" data-an="${x}" aria-pressed="${x === sicht}">${n}</button>`).join("")}</div>
     <div class="dl"><span><i class="f-kuh" style="border-radius:3px"></i>${ganz ? "Durchschnitt der Herde" : h(titel)}</span>${ganz ? "" : '<span><i class="f-herde"></i>Ganze Herde</span>'}<span><i class="f-ziel"></i>Zielbereich</span></div>
-    <div id="dg">${profil(GRUPPEN[sicht].map(([n, ms]) => [n, ms.map(m => ({id: m, ziel: r.ziel(m), wert: schnitt(teil, m), herde: ganz ? null : schnitt(alle, m), n: teil.filter(t => m in t.w).length}))]), teil.length)}</div></section>${felder}
+    <div id="dg">${profil(GRUPPEN[sicht].map(([n, ms]) => [n, ms.map(m => ({id: m, ziel: r.ziel(m), wert: schnitt(teil, m), herde: ganz ? null : schnitt(alle, m), n: teil.filter(t => m in t.w).length}))]), teil.length)}</div></section><section class="karte">${wertliste({w: Object.fromEntries(NUMERISCH.map(m => [m, schnitt(teil, m)]).filter(x => x[1] !== null).map(([m, x]) => [m, rund(x, MERKMALE[m].art === "pr" ? 2 : 1)]))})}</section>${felder}
     <section class="karte"><details><summary>Diese ${teil.length} Tiere ansehen</summary><div class="liste breitliste">${teil.map(t => kuhzeile(t, `<span class="wert">${z.nach === "index" ? eins(r.index(t.w)) : mwert(z.nach, t.w[z.nach])}</span>`)).join("")}</div></details></section>`;
   }
   const neu = () => { const y = scrollY, x = $(".chips").scrollLeft; durchschnitt(); $(".chips").scrollLeft = x; scrollTo(0, y) };
@@ -697,12 +698,24 @@ document.addEventListener("visibilitychange", () => { if (V) abgleichen(); if (!
 addEventListener("online", () => abgleichen());
 setInterval(() => { if (V && !document.hidden) abgleichen() }, 60000);
 $("#blatt").addEventListener("close", () => setTimeout(() => { if (wartet && !$("#blatt").open && !FORMULARE.includes(ort()[0])) nochmal() }, 50));
+// Neue Fassung: beim Zurückkehren in die App nachsehen und sofort wechseln, sobald keine Eingabe offen ist
+let neueFassung = false;
+async function wechseln() {
+  const el = document.activeElement;
+  if (!neueFassung || $("#blatt").open || FORMULARE.includes(ort()[0]) || el && /INPUT|SELECT|TEXTAREA/.test(el.tagName)) return;
+  await kette; if (laeuft) await laeuft;
+  try { sessionStorage.setItem("neu", "1") } catch {}
+  location.reload();
+}
 if ("serviceWorker" in navigator) {
   const alt = navigator.serviceWorker.controller;
-  navigator.serviceWorker.register("sw.js").catch(x => console.warn("Offline-Betrieb nicht verfügbar", x));
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (alt) melde("Eine neue Fassung ist geladen. Sie gilt beim nächsten Öffnen.") });
+  const reg = navigator.serviceWorker.register("sw.js").catch(x => console.warn("Offline-Betrieb nicht verfügbar", x));
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (alt) { neueFassung = true; wechseln() } });
+  document.addEventListener("visibilitychange", async () => { if (document.hidden) return; if (neueFassung) return wechseln(); (await reg)?.update().catch(() => {}) });
+  addEventListener("hashchange", wechseln);
 }
 try { D = await dat.laden(); V = await dat.verbindung() ?? null } catch (x) { app.innerHTML = hinweis("Der Speicher dieses Geräts ist nicht erreichbar. Ist in Safari der private Modus an? " + h(x?.message)); throw x }
 if (D) { neuRechnen(); vorrechnen() }
 zeigen();
 abgleichen();
+try { if (sessionStorage.getItem("neu")) { sessionStorage.removeItem("neu"); melde("Neue Fassung geladen") } } catch {}

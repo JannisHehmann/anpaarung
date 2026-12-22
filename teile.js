@@ -96,7 +96,7 @@ export function nameMitZeichen(t) {
   let aus = "", i = 0;
   for (const [ab, x, art] of kuerzel(t)) { aus += h(name.slice(i, ab)) + `<span class="${art}">${x}</span>`; i = ab + x.length }
   aus += h(name.slice(i));
-  return aus + (z.p > n.p ? " " + gold(z.p) : "") + (z.rot && t.art === "kuh" ? ' <span class="rf voll">Rotbunt</span>' : z.faktor && !n.faktor ? ' <span class="rf">Rotfaktor</span>' : "");
+  return aus + (z.p && !n.p ? " " + gold(z.p) : "") + (z.rot && t.art === "kuh" ? ' <span class="rf voll">Rotbunt</span>' : z.faktor && !n.faktor ? ' <span class="rf">Rotfaktor</span>' : "");
 }
 /** Farbton der Fläche: rotbunt rötlich, hornlos golden */
 export const ton = t => { const z = zucht(t); return (z.rot ? " t-rot" : z.faktor ? " t-rf" : "") + (z.p ? " t-gold" : "") };
