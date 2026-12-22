@@ -75,16 +75,32 @@ export async function weitergeben(name, inhalt, typ) {
 
 // ----- Farbe und Hornstatus -----
 /** Rotbunt, Rotfaktor und hornlos nach Rasse und Genbefund. Bei Bullen ohne Befund zählt der offizielle Namenszusatz (P, PP, RDC). */
+// Kürzel im Bullennamen: Red = rotbunt, RDC oder RF = Rotfaktor, P = hornlos, PP = reinerbig hornlos. Auch angehängt (SkipperRed, SvenPP), aber nicht in Redford oder Predar
+const KUERZEL = /(^|[^A-Za-z0-9]|[a-zäöüß])(PP|Pp|P)(?=RDC|[^A-Za-z0-9]|$)|(^|[^A-Za-z0-9])(RF|Rf)(?![A-Za-z0-9])|(Red|RED|RDC)(?![a-zäöüß])/g;
+/** Fundstellen im Namen: [Anfang, Kürzel, Klasse]. Ohne Rückwärtssuche, die ältere iPhones nicht kennen */
+function kuerzel(t) {
+  const l = [];
+  if (t.art === "bulle") (t.name || "").replace(KUERZEL, (g, v1, p, v2, f, rot, i) => { l.push([i + (v1 ?? v2 ?? "").length, p || f || rot, p ? "gp" : "fr"]); return g });
+  return l;
+}
+const imNamen = t => { const l = kuerzel(t).map(x => x[1]); return {rot: l.some(x => /^red$/i.test(x)), faktor: l.some(x => /^(RDC|RF)$/i.test(x)), p: l.includes("PP") ? 2 : l.some(x => /^pp?$/i.test(x)) ? 1 : 0} };
 export function zucht(t) {
-  const n = t.art === "bulle" ? t.name || "" : "", hs = String(t.w.HORN || (/\bPP\b/.test(n) ? "PP" : /\bP\b/.test(n) ? "Pp" : "")), r = String(t.w.ROT || (/\bRDC\b/.test(n) ? "RDC" : ""));
+  const n = imNamen(t), hs = String(t.w.HORN || ["", "Pp", "PP"][n.p]), r = String(t.w.ROT || (n.rot ? "rot" : n.faktor ? "RDC" : ""));
   const rot = t.rasse === "RBT" || r === "rot" || r === "RBT";
   return {rot, faktor: !rot && (r === "RDC" || r === "Träger"), p: hs.startsWith("PP") ? 2 : hs.startsWith("P") ? 1 : 0};
 }
-/** goldenes P oder PP und RF hinter dem Namen */
-export const zeichen = t => { const z = zucht(t); return (z.p ? ` <span class="gp" role="img" aria-label="${z.p === 2 ? "reinerbig hornlos" : "hornlos"}">${"P".repeat(z.p)}</span>` : "") + (z.faktor ? ' <span class="rf" role="img" aria-label="Rotfaktor">RF</span>' : "") };
-/** Farbton der Fläche: rotbunt rötlich, hornlose Bullen golden */
-export const ton = t => { const z = zucht(t); return (z.rot ? " t-rot" : z.faktor ? " t-rf" : "") + (z.p && t.art === "bulle" ? " t-gold" : "") };
-export const zuchtMarken = t => { const z = zucht(t); return (z.rot ? '<span class="mk rb">Rotbunt</span>' : z.faktor ? '<span class="mk rb hell">Rotfaktor-Träger</span>' : "") + (z.p ? `<span class="mk gd">${z.p === 2 ? "Reinerbig hornlos" : "Hornlos"}</span>` : "") };
+const gold = p => `<span class="gp" role="img" aria-label="${p === 2 ? "reinerbig hornlos" : "hornlos"}">${"P".repeat(p)}</span>`;
+/** Name mit Kennzeichen: beim Bullen leuchten Red, RDC, P und PP im Namen selbst. Was nicht im Namen steht, folgt dahinter */
+export function nameMitZeichen(t) {
+  const z = zucht(t), n = imNamen(t), name = t.name || t.kennung;
+  let aus = "", i = 0;
+  for (const [ab, x, art] of kuerzel(t)) { aus += h(name.slice(i, ab)) + `<span class="${art}">${x}</span>`; i = ab + x.length }
+  aus += h(name.slice(i));
+  return aus + (z.p > n.p ? " " + gold(z.p) : "") + (z.rot && t.art === "kuh" ? ' <span class="rf voll">Rotbunt</span>' : z.faktor && !n.faktor ? ' <span class="rf">Rotfaktor</span>' : "");
+}
+/** Farbton der Fläche: rotbunt rötlich, hornlos golden */
+export const ton = t => { const z = zucht(t); return (z.rot ? " t-rot" : z.faktor ? " t-rf" : "") + (z.p ? " t-gold" : "") };
+export const zuchtMarken = t => { const z = zucht(t); return (t.art === "kuh" ? "" : z.rot ? '<span class="mk rb">Rotbunt</span>' : z.faktor ? '<span class="mk rb hell">Rotfaktor-Träger</span>' : "") + (z.p ? `<span class="mk gd">${z.p === 2 ? "Reinerbig hornlos" : "Hornlos"}</span>` : "") };
 
 // ----- Diagramm: Kuh, Bulle und erwarteter Durchschnitt der Nachkommen. Jede Zeile wählt ihren Ausschnitt selbst -----
 /** sichtbarer Bereich in der Einheit des Merkmals: immer mit dem Mittel, mindestens 20 Punkte breit (90 bis 110), Ränder glatt */
