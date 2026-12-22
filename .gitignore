@@ -1,0 +1,6 @@
+# Herdendaten und Sicherungen gehören nie in dieses öffentliche Projekt
+*.json
+*.db
+*.csv
+*.ads
+*.zip
