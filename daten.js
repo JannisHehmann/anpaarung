@@ -55,7 +55,7 @@ export function lesen(u) {
   if (eigenes.einst) eigenes.einst = pruefen(ergaenzen(eigenes.einst));
   return {...pruefeStand({herde: d.herde, eigenes}), art: d.art || "app", zeit: d.zeit};
 }
-function pruefeStand(d) {
+export function pruefeStand(d) {
   const {herde: h, eigenes: e} = d, l = [h.tiere, h.angebote, h.ereignisse, e.bestand, e.anpaarungen];
   if (!l.every(Array.isArray) || !h.tiere.every(t => t && typeof t.kennung === "string" && t.w && typeof t.w === "object") || !e.bestand.every(x => Number.isInteger(x.portionen) && x.portionen >= 0)) throw new Error("Die Datei ist unvollständig. Es wurde nichts geändert.");
   if (!h.tiere.some(t => t.art === "kuh") || !h.tiere.some(t => t.art === "bulle")) throw new Error("In der Datei stehen keine Kühe oder keine Bullen. Es wurde nichts geändert.");
@@ -77,6 +77,14 @@ export function nurHerde(neu, eigenes) {
   e.bestand = e.bestand.filter(x => da.has(x.bulle)); weg.bestand = b - e.bestand.length;
   e.anpaarungen = e.anpaarungen.filter(x => da.has(x.bulle) && da.has(x.kuh)); weg.anpaarungen = a - e.anpaarungen.length;
   return {eigenes: e, weg};
+}
+
+/** Nummer für einen neuen Eintrag; zwei Geräte vergeben nie dieselbe */
+export const neueId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
+/** Einträge ohne passendes Tier in der Herde lassen sich nicht zuordnen */
+export function nurBekannte(herde, e) {
+  const da = new Set(herde.tiere.map(t => t.kennung));
+  return {...e, bestand: e.bestand.filter(x => da.has(x.bulle)), anpaarungen: e.anpaarungen.filter(x => da.has(x.bulle) && da.has(x.kuh)), tier: Object.fromEntries(Object.entries(e.tier).filter(([k]) => da.has(k)))};
 }
 
 /** Arbeitsfassung: Tiere mit den Änderungen vom iPhone, Vorrat, Angebote und Besamungen je Tier */
@@ -119,3 +127,7 @@ export const eigenesSpeichern = e => vorgang("readwrite", s => { s.put(e, "eigen
 /** ganzen Bestand ersetzen; der bisherige bleibt als „vorher“ für ein Zurück erhalten */
 export const ersetzen = (d, vorher) => vorgang("readwrite", s => { s.put(d.herde, "herde"); s.put(d.eigenes, "eigenes"); if (vorher) s.put(vorher, "vorher") });
 export const vorher = () => vorgang("readonly", s => s.get("vorher"));
+// Verbindung zum Abgleich; der Schlüssel bleibt auf diesem Gerät und steht in keiner Sicherung
+export const verbindung = () => vorgang("readonly", s => s.get("abgleich"));
+export const verbindungSpeichern = v => vorgang("readwrite", s => { v ? s.put(v, "abgleich") : s.delete("abgleich") });
+export const mitVerbindung = (d, v, herdeNeu) => vorgang("readwrite", s => { if (herdeNeu) s.put(d.herde, "herde"); s.put(d.eigenes, "eigenes"); s.put(v, "abgleich") });

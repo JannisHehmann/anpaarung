@@ -1,6 +1,6 @@
 // Hält alle Programmdateien auf dem Gerät vor, damit die App ohne Internet startet. Herdendaten laufen hier nicht durch.
-const FASSUNG = "f6132b9f90";
-const DATEIEN = ["./", "index.html", "stil.css", "app.js", "teile.js", "daten.js", "kern.js", "planung.js", "katalog.js", "sqlite.js", "manifest.webmanifest", "symbol-180.png", "symbol-192.png", "symbol-512.png"];
+const FASSUNG = "270458342e";
+const DATEIEN = ["./", "index.html", "stil.css", "app.js", "teile.js", "daten.js", "kern.js", "planung.js", "katalog.js", "sqlite.js", "abgleich.js", "manifest.webmanifest", "symbol-180.png", "symbol-192.png", "symbol-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open("anpaarung-" + FASSUNG).then(c => c.addAll(DATEIEN.map(d => new Request(d, {cache: "reload"})))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith("anpaarung-") && k !== "anpaarung-" + FASSUNG).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {

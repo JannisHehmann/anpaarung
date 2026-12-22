@@ -464,7 +464,8 @@ export class Rechner {
 
   // ----- Diagramm Kuh, Bulle, Nachkommen -----
   ziel(m) {
-    if (OHNE_ZIEL.includes(m)) return {art: "offen"};
+    const eigen = this.e.skalen[m], vor = STANDARD.skalen[m];
+    if (OHNE_ZIEL.includes(m) && (!eigen || JSON.stringify(eigen) === JSON.stringify(vor))) return {art: "offen"};   // ein selbst gesetztes Ziel gilt
     if (m === "GROE" && !(m in this.e.skalen) && !this.bloecke.some(b => b.teile[m])) return {art: "opt", opt: RZE_OPTIMUM[m], breite: 12, herkunft: "RZE"};
     const s = {...this.skalaVon(m), herkunft: "Zuchtziel"};
     if (m in RZE_OPTIMUM && s.art === "opt" && s.opt !== RZE_OPTIMUM[m]) s.rze = RZE_OPTIMUM[m];

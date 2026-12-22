@@ -14,7 +14,7 @@ const P = {kuh: "M7 9c-2 0-4-1-4-3 2 0 4 0 5 1h8c1-1 3-1 5-1 0 2-2 3-4 3v4l-1.50
   paar: "M7 7a3 3 0 1 0 0 .01M7 17a3 3 0 1 0 0 .01M10 7c5 0 3 5 7 5M10 17c5 0 3-5 7-5M20 12a1.500 1.500 0 1 0 0 .01", kanne: "M9 3h6M10 3v4l-3 3v11h10V10l-3-3V3M7 14h10", mehr: "M5 7h14M5 12h14M5 17h14",
   suche: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.500 4.500", gut: "M5 12.500l4.500 4.500L19 7.500", mittel: "M12 6v7M12 17v.01", schwach: "M12 5v14M6 13l6 6 6-6", info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.500v5.500M12 16.500v.01",
   warn: "M12 3.500L22 20.500H2zM12 10v4.500M12 17.500v.01", korb: "M4 9h16l-2 10H6zM8 9l3-5M16 9l-3-5", plus: "M12 5v14M5 12h14", minus: "M5 12h14", pfeil: "M9 5l7 7-7 7", zurueck: "M15 5l-7 7 7 7", stift: "M4 20l1-4L16 5l3 3L8 19z", zu: "M6 6l12 12M18 6L6 18",
-  teilen: "M12 15V3M8 7l4-4 4 4M6 11H4v10h16V11h-2", rein: "M12 3v12M8 11l4 4 4-4M4 17v4h16v-4", sex: "M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 13v8M9 17.500h6"};
+  abgleich: "M4 11a8 8 0 0 1 14-4l2 2M20 4v5h-5M20 13a8 8 0 0 1-14 4l-2-2M4 20v-5h5", teilen: "M12 15V3M8 7l4-4 4 4M6 11H4v10h16V11h-2", rein: "M12 3v12M8 11l4 4 4-4M4 17v4h16v-4", sex: "M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 13v8M9 17.500h6"};
 export const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 export const mk = (art, ic, text) => `<span class="mk ${art}">${ic ? icon(ic) : ""}${h(text)}</span>`;
 const AMPEL = {gruen: ["gut", "gut", "Zucht"], gelb: ["mittel", "mittel", "Beobachten"], rot: ["schwach", "schwach", "Schwach"], grau: ["", "info", "Nicht eingestuft"]};
@@ -54,6 +54,13 @@ export const frage = (titel, text, ja, art = "") => new Promise(ok => {
   $("[data-n]", d).onclick = zu; $("[data-j]", d).onclick = () => { wahl = true; zu() };
 });
 
+export const eingabe = (titel, text, wert, ja) => new Promise(ok => {
+  const d = blatt(titel, `<form id="ef"><p>${text}</p><input id="ew" aria-label="${h(titel)}" value="${h(wert)}" maxlength="60" style="margin-bottom:.8rem"><button class="breit">${h(ja)}</button></form>`);
+  let w = null;
+  d.addEventListener("close", () => ok(w), {once: true});
+  $("#ef", d).onsubmit = e => { e.preventDefault(); w = $("#ew", d).value.trim() || null; zu() };
+});
+
 /** Datei über das Teilen-Menü des iPhones weitergeben, sonst herunterladen. false = abgebrochen */
 export async function weitergeben(name, inhalt, typ) {
   const f = new File([inhalt], name, {type: typ});
@@ -66,15 +73,51 @@ export async function weitergeben(name, inhalt, typ) {
   return true;
 }
 
-// ----- Diagramm: Kuh, Bulle und erwarteter Durchschnitt der Nachkommen auf einer Achse (100 = Mittel, 12 = eine Streuung) -----
-const VON = 61, BIS = 139, px = v => Math.max(2, Math.min(98, (v - VON) / (BIS - VON) * 100));
+// ----- Farbe und Hornstatus -----
+/** Rotbunt, Rotfaktor und hornlos nach Rasse und Genbefund. Bei Bullen ohne Befund zählt der offizielle Namenszusatz (P, PP, RDC). */
+export function zucht(t) {
+  const n = t.art === "bulle" ? t.name || "" : "", hs = String(t.w.HORN || (/\bPP\b/.test(n) ? "PP" : /\bP\b/.test(n) ? "Pp" : "")), r = String(t.w.ROT || (/\bRDC\b/.test(n) ? "RDC" : ""));
+  const rot = t.rasse === "RBT" || r === "rot" || r === "RBT";
+  return {rot, faktor: !rot && (r === "RDC" || r === "Träger"), p: hs.startsWith("PP") ? 2 : hs.startsWith("P") ? 1 : 0};
+}
+/** goldenes P oder PP und RF hinter dem Namen */
+export const zeichen = t => { const z = zucht(t); return (z.p ? ` <span class="gp" role="img" aria-label="${z.p === 2 ? "reinerbig hornlos" : "hornlos"}">${"P".repeat(z.p)}</span>` : "") + (z.faktor ? ' <span class="rf" role="img" aria-label="Rotfaktor">RF</span>' : "") };
+/** Farbton der Fläche: rotbunt rötlich, hornlose Bullen golden */
+export const ton = t => { const z = zucht(t); return (z.rot ? " t-rot" : z.faktor ? " t-rf" : "") + (z.p && t.art === "bulle" ? " t-gold" : "") };
+export const zuchtMarken = t => { const z = zucht(t); return (z.rot ? '<span class="mk rb">Rotbunt</span>' : z.faktor ? '<span class="mk rb hell">Rotfaktor-Träger</span>' : "") + (z.p ? `<span class="mk gd">${z.p === 2 ? "Reinerbig hornlos" : "Hornlos"}</span>` : "") };
+
+// ----- Diagramm: Kuh, Bulle und erwarteter Durchschnitt der Nachkommen. Jede Zeile wählt ihren Ausschnitt selbst -----
+/** sichtbarer Bereich in der Einheit des Merkmals: immer mit dem Mittel, mindestens 20 Punkte breit (90 bis 110), Ränder glatt */
+export function ausschnitt(s, werte) {
+  const mitte = s.art === "hoch" ? s.mittel : 100, e = s.art === "hoch" ? s.sd / 12 : 1;
+  let lo = Math.min(mitte, ...werte), hi = Math.max(mitte, ...werte);
+  const rand = (hi - lo) * .06;
+  lo = Math.min(lo - rand, mitte - 10 * e); hi = Math.max(hi + rand, mitte + 10 * e);
+  const roh = (hi - lo) / 5, z = 10 ** Math.floor(Math.log10(roh)), schritt = [1, 2, 2.5, 5, 10].map(x => x * z).find(x => x >= roh * .8), fein = x => +x.toPrecision(10);
+  const von = fein(Math.floor(fein(lo / schritt)) * schritt), bis = fein(Math.ceil(fein(hi / schritt)) * schritt), striche = [];
+  for (let i = 0; i <= Math.round((bis - von) / schritt); i++) striche.push(fein(von + i * schritt));
+  return {von, bis, striche, mitte, e};
+}
 export function diagramm(gruppen) {
-  return gruppen.map(([name, zeilen]) => `<h3 style="margin-top:1rem">${h(name)}</h3>${zeilen.map(z => {
-    const s = z.ziel, lage = x => px(s.art === "hoch" ? 100 + 12 * (x - s.mittel) / s.sd : x), M = MERKMALE[z.id], [l, r] = EXTREME[z.id] || ["", ""], est = z.geschaetzt ? "≈ " : "", kalb = z.kalb == null ? null : rund(z.kalb, 2);
-    const zone = s.art === "hoch" ? `<span class="zone" style="left:${px(100)}%;right:0"></span>` : s.art === "opt" ? `<span class="zone" style="left:${px(s.opt - s.breite / 2)}%;width:${px(s.opt + s.breite / 2) - px(s.opt - s.breite / 2)}%"></span>` : "";
-    const band = kalb != null && M.art === "rel" ? `<span class="band" style="left:${px(kalb - 8)}%;width:${px(kalb + 8) - px(kalb - 8)}%"></span>` : "";
-    const z1 = (k, x) => x == null ? "" : `<i class="z ${k}" style="left:${lage(x)}%"></i>`;
+  return gruppen.map(([name, zeilen]) => `<div class="dgr"><h3>${h(name)}</h3>${zeilen.map(z => {
+    const s = z.ziel, M = MERKMALE[z.id], [l, r] = EXTREME[z.id] || ["", ""], est = z.geschaetzt ? "≈ " : "", kalb = z.kalb == null ? null : rund(z.kalb, 2);
+    const a = ausschnitt(s, [z.kuh, z.bulle, z.kalb].filter(x => x != null)), px = v => Math.max(0, Math.min(100, (v - a.von) / (a.bis - a.von) * 100)), flaeche = (k, x, y) => `<span class="${k}" style="left:${px(x)}%;width:${px(y) - px(x)}%"></span>`;
+    const zone = s.art === "hoch" ? flaeche("zone", s.mittel, a.bis) : s.art === "opt" ? flaeche("zone", s.opt - s.breite / 2, s.opt + s.breite / 2) : "";
+    const band = kalb != null && M.art === "rel" ? flaeche("band", kalb - 8, kalb + 8) : "";
+    const z1 = (k, x) => x == null ? "" : `<i class="z ${k}" style="left:${px(x)}%"></i>`;
     const urteil = z.stufe ? `<span class="${z.stufe === "schwach" ? "rot" : "leise"} fein">${{gut: s.art === "opt" ? "im Zielbereich" : "günstig", mittel: s.art === "opt" ? "abweichend" : "unter Mittel", schwach: s.art === "opt" ? "weit vom Ziel" : "deutlich unter Mittel"}[z.stufe]}</span>` : "";
-    return `<div class="dz"><div class="k"><b>${h(M.name)}</b><span>${urteil} <b>${kalb == null ? "–" : est + mwert(z.id, kalb)}</b></span></div><div class="bahn" aria-hidden="true">${zone}<span class="mitte" style="left:${px(100)}%"></span>${band}${z1("f-kuh" + (est ? " est" : ""), z.kuh)}${z1("f-bulle", z.bulle)}${z1("f-kalb", z.kalb)}</div><div class="w"><span>${h(l)}</span><span>Kuh ${z.kuh == null ? "fehlt" : est + mwert(z.id, rund(z.kuh, 1))} · Bulle ${z.bulle == null ? "fehlt" : mwert(z.id, z.bulle)}</span><span>${h(r)}</span></div></div>`;
-  }).join("")}`).join("");
+    return `<div class="dz"><div class="k"><b>${h(M.name)}</b><span>${urteil} <b>${kalb == null ? "–" : est + mwert(z.id, kalb)}</b></span></div><div class="feld" aria-hidden="true"><div class="bahn">${zone}${band}${a.striche.map(x => `<span class="strich ${x === a.mitte ? "mitte" : ""}" style="left:${px(x)}%"></span>`).join("")}${z1("f-kuh" + (est ? " est" : ""), z.kuh)}${z1("f-bulle", z.bulle)}${z1("f-kalb", z.kalb)}</div><div class="achse">${a.striche.map(x => `<span style="left:${px(x)}%">${zahl(x, 2)}</span>`).join("")}</div></div><div class="w"><span>${h(l)}</span><span>Kuh ${z.kuh == null ? "fehlt" : est + mwert(z.id, rund(z.kuh, 1))} · Bulle ${z.bulle == null ? "fehlt" : mwert(z.id, z.bulle)}</span><span>${h(r)}</span></div></div>`;
+  }).join("")}</div>`).join("");
+}
+
+/** Lineares Profil: Balken vom Mittel zum Durchschnitt der Gruppe. Relativzuchtwerte teilen sich eine Achse, damit die Balken vergleichbar sind. */
+export function profil(gruppen, anzahl) {
+  const rel = gruppen.flatMap(x => x[1]).filter(z => MERKMALE[z.id].art === "rel"), gem = ausschnitt({art: "opt"}, rel.flatMap(z => [z.wert, z.herde]).filter(x => x != null));
+  return gruppen.map(([name, zeilen]) => `<div class="dgr"><h3>${h(name)}</h3>${zeilen.map(z => {
+    const s = z.ziel, M = MERKMALE[z.id], [l, r] = EXTREME[z.id] || ["", ""], a = M.art === "rel" ? gem : ausschnitt(s, [z.wert, z.herde].filter(x => x != null));
+    const px = v => Math.max(0, Math.min(100, (v - a.von) / (a.bis - a.von) * 100)), flaeche = (k, x, y) => `<span class="${k}" style="left:${px(Math.min(x, y))}%;width:${Math.abs(px(y) - px(x))}%"></span>`, st = M.art === "pr" ? 2 : 1;
+    const zone = s.art === "hoch" ? flaeche("zone", s.mittel, a.bis) : s.art === "opt" ? flaeche("zone", s.opt - s.breite / 2, s.opt + s.breite / 2) : "";
+    const unten = l || z.n < anzahl ? `<div class="w"><span>${h(l)}</span><span>${z.n < anzahl ? z.n + " Tiere mit Wert" : ""}</span><span>${h(r)}</span></div>` : "";
+    return `<div class="dz pr"><div class="k"><b>${h(M.name)}</b><span>${z.herde == null ? "" : `<span class="leise fein">Herde ${mwert(z.id, rund(z.herde, st))}</span> `}<b>${z.wert == null ? "–" : mwert(z.id, rund(z.wert, st))}</b></span></div><div class="feld" aria-hidden="true"><div class="bahn">${zone}${a.striche.map(x => `<span class="strich ${x === a.mitte ? "mitte" : ""}" style="left:${px(x)}%"></span>`).join("")}${z.wert == null ? "" : flaeche("balken", a.mitte, z.wert)}${z.herde == null ? "" : `<i class="f-herde" style="left:${px(z.herde)}%"></i>`}</div><div class="achse">${a.striche.map(x => `<span style="left:${px(x)}%">${zahl(x, 2)}</span>`).join("")}</div></div>${unten}</div>`;
+  }).join("")}</div>`).join("");
 }
