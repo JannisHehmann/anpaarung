@@ -1,5 +1,5 @@
 // Oberfläche der iPhone-App: Seiten, Navigation und Eingaben. Gerechnet wird in kern.js und planung.js, gespeichert in daten.js.
-import {$, $$, h, zahl, euro, tag, alsZahl, mwert, icon, mk, ampel, punkt, sicher, hinweis, fakt, seg, chips, melde, tun, blatt, zu, frage, eingabe, weitergeben, diagramm, profil, nameMitZeichen, ton, zuchtMarken} from "./teile.js";
+import {profilpunkte, kurzname, $, $$, h, zahl, euro, tag, alsZahl, mwert, icon, mk, ampel, punkt, sicher, hinweis, fakt, seg, chips, melde, tun, blatt, zu, frage, eingabe, weitergeben, diagramm, profil, nameMitZeichen, ton, zuchtMarken} from "./teile.js";
 import {Rechner, pruefen, standard, heuteText, tage, rund} from "./kern.js";
 import * as pl from "./planung.js";
 import * as dat from "./daten.js";
@@ -108,7 +108,9 @@ const lak = t => t.laktation ? t.laktation + ". Laktation" : "Rind";
 const liefert = k => (A.angebote.get(k) || []).filter(x => x.status !== "nicht lieferbar");
 const station = b => liefert(b.kennung).map(x => x.anbieter).join(", ") || b.anbieter || "Anbieter unbekannt";
 const vorratText = k => ["konventionell", "gesext"].map(s => [pl.portionen(A.bestand, k, s), sorten[s]]).filter(x => x[0]).map(x => x.join(" ")).join(", ");
-const vorratMarke = k => { const t = vorratText(k); return t ? mk("gut", "kanne", "Vorhanden: " + t) : mk("mittel", "korb", "Nicht vorhanden") };
+const vorratMarke = k => { const t = vorratText(k); return t ? mk("gut", "kanne", "Vorhanden: " + t) : kanneLeer() ? "" : mk("mittel", "korb", "Nicht vorhanden") };
+/** Ohne einen einzigen Eintrag in der Kanne wäre „bestellen“ an jedem Bullen nur Rauschen */
+const kanneLeer = () => ![...A.bestand.values()].some(l => l.some(x => x.portionen > 0));
 const sexMarke = b => b.gesext ? mk("tk", "sex", "gesext lieferbar") : "";
 const heute = heuteText;
 
@@ -184,7 +186,7 @@ function kuehe() {
     const l = rechner().aktive.filter(F[z.f]).map(t => [trifft(t, z.q), t]).filter(x => x[0]), ix = t => selVon(t.kennung)?.index ?? -999;
     l.sort((a, b) => b[0] - a[0] || (z.s === "ix" ? ix(b[1]) - ix(a[1]) : 0) || nachNr(a[1], b[1]));
     return `${ds.length && !z.q && z.f === "alle" ? `<a class="karte ds" href="#/durchschnitt"><span class="rang">Ø</span><span class="mi"><b>Deine Durchschnittskuh</b><small>RZG ${zahl(schnitt(ds, "RZG"), 1, 1)} · RZ€ ${zahl(schnitt(ds, "RZEURO"), 0)} · aus ${ds.length} Tieren</small></span>${icon("pfeil")}</a>` : ""}<div class="reihe zw fein leise" style="margin:.2rem .2rem .5rem"><span>${l.length === 1 ? "1 Tier" : l.length + " Tiere"}</span><button class="zweit" style="min-height:44px;padding:.2rem .8rem" data-s="${z.s === "ix" ? "nr" : "ix"}">Sortiert nach ${z.s === "ix" ? "Index" : "Stallnummer"}</button></div>
-      ${l.length ? `<div class="liste breitliste">${l.map(([, t]) => { const x = selVon(t.kennung); return kuhzeile(t, `<span class="reihe" style="gap:.45rem;flex-wrap:nowrap">${gs.get(t.kennung)?.gewaehlt ? `<span class="mk tk">♀</span>` : ""}<span class="wert">${zahl(x?.index, 1, 1)}</span>${punkt(x?.ampel || "grau")}</span>`) }).join("")}</div>` : '<p class="laedt">Kein Tier gefunden.</p>'}`;
+      ${l.length ? `<div class="liste breitliste">${l.map(([, t]) => { const x = selVon(t.kennung); return kuhzeile(t, `<span class="reihe" style="gap:.45rem;flex-wrap:nowrap">${gs.get(t.kennung)?.gewaehlt ? `<span class="mk tk">♀</span>` : ""}<span class="ixm ${x?.ampel || "grau"}">${punkt(x?.ampel || "grau")}${zahl(x?.index, 1, 1)}</span></span>`) }).join("")}</div>` : '<p class="laedt">Kein Tier gefunden.</p>'}`;
   });
 }
 function selektionsseite() {
@@ -210,7 +212,7 @@ const minusZeile = t => `<li>${icon("minus").replace('class="ic"', 'class="ic m"
 function bullenkarte(t, a, i) {
   const b = A.tiere.get(a.bulle), v = a.vorteile.slice(0, 3).map(x => h(x.name)).join(", "), n = nachteile(a)[0];
   return `<button type="button" class="karte bk ${vorratText(a.bulle) ? "da" : ""}${ton(b)}" data-b="${h(a.bulle)}" aria-pressed="false"><span class="top"><span class="rang">${i + 1}</span><span class="na"><b>${zname(b)}</b><small class="leise">${h(station(b))}</small></span><span class="pkt">${zahl(a.punkte, 1, 1)}</span></span>
-    <span class="marken">${vorratMarke(a.bulle)}${b.gesext ? mk("tk", "sex", "gesext") : ""}<small class="leise">Sicherheit ${a.sicherheit.stufe}</small></span><ul class="pm">${v ? `<li>${icon("plus").replace('class="ic"', 'class="ic p"')}<span>${v}</span></li>` : ""}${n ? minusZeile(n) : ""}</ul></button>`;
+    <span class="marken">${vorratMarke(a.bulle)}${b.gesext ? mk("tk", "sex", "gesext") : ""}${mk("", "", "Sicherheit " + a.sicherheit.stufe)}</span><ul class="pm">${v ? `<li>${icon("plus").replace('class="ic"', 'class="ic p"')}<span>${v}</span></li>` : ""}${n ? minusZeile(n) : ""}</ul></button>`;
 }
 const wahlGesext = k => A.einst.gesext.bevorzugt.includes(k) ? "bevorzugt" : A.einst.gesext.gesperrt.includes(k) ? "gesperrt" : "";
 function kuh(k) {
@@ -220,11 +222,10 @@ function kuh(k) {
   const r = rechner(), e = r.empfehlen(t), s = selVon(k), z = pl.zustand(r, t, A.ereignisse.get(k)), l = t.leistung;
   const geplant = !t.abgang && !e.zu_jung && r.gruppe(t) === "Holstein" && e.top.length;
   const kopfz = [t.laktation ? z.tage != null && `${z.tage} Laktationstage` : z.alter != null && z.alter + " Monate alt", z.belegt ? `besamt ${tag(z.belegt)}${z.besamungen > 1 ? ` (${z.besamungen}.)` : ""}` : "nicht besamt"].filter(Boolean).join(" · ");
-  const urteil = s && s.ampel !== "grau" && s.index != null ? `${{gruen: "Zucht", gelb: "Beobachten", rot: "Schwach"}[s.ampel]} ${zahl(s.index, 1, 1)}` : "";
-  app.innerHTML = `<section class="karte steck${ton(t)}"><div class="reihe zw"><span class="gr">${zname(t)}</span>${s ? ampel(s.ampel, urteil) : ""}</div><div class="fein leise">${h([t.name && t.kennung, lak(t), t.rasse].filter(Boolean).join(" · "))}</div><div class="fein">${h(kopfz)}</div>${zuchtMarken(t) ? `<div class="marken" style="margin:.3rem 0 0">${zuchtMarken(t)}</div>` : ""}
-    ${e.schwaechen.length ? `<div class="fein"><b>Schwächen:</b> ${h(e.schwaechen.join(", "))}</div>` : ""}${e.abdeckung_kuh < 50 ? `<div class="fein rot">${e.abdeckung_kuh ? `Nur ${e.abdeckung_kuh} % der` : "Keine"} Zuchtwerte bekannt, Vorschlag unsicher</div>` : ""}${t.abgang ? hinweis("Abgegangen am " + tag(t.abgang)) : ""}${e.zu_jung ? '<div class="fein">Noch zu jung für die Besamung und deshalb noch nicht im Herdenplan. Die Vorschläge gelten für später.</div>' : ""}</section>
+  app.innerHTML = `<section class="karte steck${ton(t)}"><div class="reihe zw"><div class="wer"><span class="gr">${zname(t)}</span><div class="fein">${h([t.name && t.kennung, lak(t), t.rasse].filter(Boolean).join(" · "))}</div><div class="fein">${h(kopfz)}</div>${zuchtMarken(t) ? `<div class="marken" style="margin:.35rem 0 0">${zuchtMarken(t)}</div>` : ""}</div>${s ? `<div class="urteil ${s.ampel}">${s.index != null ? `<b>${zahl(s.index, 1, 1)}</b>` : ""}<span>${punkt(s.ampel)}${{gruen: "Zucht", gelb: "Beobachten", rot: "Schwach", grau: "Offen"}[s.ampel]}</span></div>` : ""}</div>
+    ${schwaechenTeil(r, t, e)}${e.abdeckung_kuh < 50 ? `<div class="fein rot">${e.abdeckung_kuh ? `Nur ${e.abdeckung_kuh} % der` : "Keine"} Zuchtwerte bekannt, Vorschlag unsicher</div>` : ""}${t.abgang ? hinweis("Abgegangen am " + tag(t.abgang)) : ""}${e.zu_jung ? '<div class="fein">Noch zu jung für die Besamung und deshalb noch nicht im Herdenplan. Die Vorschläge gelten für später.</div>' : ""}</section>
     ${geplant ? `<h2 style="margin:.7rem .2rem .45rem">Dein Bulle laut Herdenplan</h2><div id="pb"><section class="karte leise">Die Herde wird verteilt …</section></div>` : ""}
-    <h2 style="margin:.7rem .2rem .45rem">${geplant ? "Zum Vergleich: genetisch die drei besten" : "Die drei besten Bullen"}</h2>${e.top.length ? `<div class="drei">${e.top.map((a, i) => bullenkarte(t, a, i)).join("")}</div>` : ""}${e.top.length ? "" : `<section class="karte">${h(e.grund || "Alle Bullen sind durch deine Grenzen ausgeschlossen.")}</section>`}
+    <h2 style="margin:.7rem .2rem .45rem">${geplant ? "Genetisch die drei besten" : "Die drei besten Bullen"}</h2>${e.top.length ? `<div class="drei">${e.top.map((a, i) => bullenkarte(t, a, i)).join("")}</div>` : ""}${e.top.length ? "" : `<section class="karte">${h(e.grund || "Alle Bullen sind durch deine Grenzen ausgeschlossen.")}</section>`}
     <section class="karte zs" id="zs"></section>
     <section class="karte"><button class="zweit breit" id="an">${icon("suche")}Anderen Bullen prüfen</button>${e.weitere.length ? `<details><summary>Nächstbeste Bullen</summary><div class="liste">${e.weitere.map((a, i) => `<a class="${ton(A.tiere.get(a.bulle))}" href="#/paar/${k}/${a.bulle}"><span class="nr">${i + 4}</span><span class="mi"><b>${zname(A.tiere.get(a.bulle))}</b><small>${vorratText(a.bulle) ? "Vorhanden: " + vorratText(a.bulle) : "Bestellen"}</small></span><span class="wert">${zahl(a.punkte, 1, 1)}</span></a>`).join("")}</div></details>` : ""}
     ${e.ausgeschlossen.length ? `<details><summary>${e.ausgeschlossen.length} ausgeschlossene Bullen</summary><ul>${e.ausgeschlossen.slice(0, 40).map(a => `<li class="fein" style="padding:.3rem 0"><b>${zname(A.tiere.get(a.bulle))}</b> <span class="leise">${h(a.gruende.join("; "))}</span></li>`).join("")}</ul>${e.ausgeschlossen.length > 40 ? '<p class="fein leise">Gezeigt sind die 40 besten davon.</p>' : ""}</details>` : ""}</section>
@@ -236,18 +237,30 @@ function kuh(k) {
   const zw = zuchtwerte(t, e.top.map(a => a.bulle)), n = seitennr;
   setTimeout(() => { if (n !== seitennr) return; if (geplant) { planKarte(t); zw.plan(imPlan().get(k)?.bulle?.kennung) } gesextKarte(t) }, 20);
 }
+/** Schwächen und Stärken aus den eigenen Zuchtwerten der Kuh; Antippen führt zur Zeile im Diagramm */
+const kachel = (z, k) => `<button type="button" class="ka ${k}" data-zu="${z.id}" data-in="${z.ansicht}"><span class="n">${h(kurzname(z.id))}</span><b>${mwert(z.id, rund(z.wert, 2))}</b>${z.wort ? `<small>${h(z.wort)}</small>` : ""}</button>`;
+function schwaechenTeil(r, t, e) {
+  if (r.gruppe(t) !== "Holstein") return "";
+  const p = profilpunkte(r.genetik(t)), gen = t.zw === "VIT, genomisch";
+  if (!p.bekannt) return '<div class="sw"><h2>Schwächen</h2><p class="fein">Nicht bekannt, für dieses Tier fehlen eigene Zuchtwerte.</p></div>';
+  const alle = [...p.deutlich.map(z => kachel(z, "rot")), ...p.leicht.map(z => kachel(z, "gelb"))], zeig = Math.max(4, Math.min(6, p.deutlich.length)), mehr = alle.slice(zeig);
+  return `<div class="sw"><h2>${gen ? "Genomische Schwächen" : "Schwächen"}</h2>${gen ? "" : `<p class="fein leise">Nicht genomisch untersucht, Grundlage: ${h((t.zw || "eigene Zuchtwerte").replace("VIT, ", ""))}.</p>`}${alle.length ? `<div class="kas">${alle.slice(0, zeig).join("")}</div>${mehr.length ? `<details><summary>${mehr.length} weitere</summary><div class="kas">${mehr.join("")}</div></details>` : ""}` : '<p class="fein">Keine nennenswerte Schwäche in den bekannten Merkmalen.</p>'}
+    ${p.stark.length ? `<p class="stk"><b>Stark:</b> ${p.stark.slice(0, 4).map(z => `${h(kurzname(z.id))} <b>${mwert(z.id, rund(z.wert, 2))}${/\(kg\)/.test(MERKMALE[z.id].name) ? " kg" : ""}</b>`).join(", ")}</p>` : ""}</div>`;
+}
 const KERNWERTE = ["RZG", "RZEURO", "RZM", "RZN", "RZS", "RZR", "RZE", "RZD", "GES"];
+const ruhig = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 let gewaehlt = {};       // zuletzt eingerechneter Bulle; bleibt beim Zurückblättern stehen, gilt nur für diese Kuh
 /** Zuchtwerte der Kuh allein. Ein gewählter Bulle wird dazugerechnet: sein Wert und der erwartete Schnitt der Kälber */
 function zuchtwerte(t, top) {
-  const r = rechner(), el = $("#zs"), k = t.kennung; let plan = null, bk = gewaehlt.k === k && A.tiere.has(gewaehlt.b) ? gewaehlt.b : null, extra = bk;
+  const r = rechner(), el = $("#zs"), k = t.kennung; const punkte = profilpunkte(r.genetik(t)); let plan = null, bk = gewaehlt.k === k && A.tiere.has(gewaehlt.b) ? gewaehlt.b : null, extra = bk;
   const ansichten = [["exterieur", "Exterieur"], ["leistung", "Leistung"], ["gesundheit", "Gesundheit"]];
   const mal = () => {
     const b = bk && A.tiere.get(bk), g = r.genetik(t, b), fremd = b ? r.gruppe(t) !== r.gruppe(b) : r.gruppe(t) !== "Holstein";
     const wahl = [...new Set([plan, ...top, extra].filter(Boolean))], alle = wahl.map(x => A.tiere.get(x)), achse = new Map(Object.keys(MERKMALE).map(m => [m, alle.map(x => x.w[m]).filter(x => typeof x === "number")]));
-    const kern = KERNWERTE.filter(m => m in t.w), zeilen = Object.values(g).flatMap(x => x.flatMap(y => y[1]));
+    const kern = KERNWERTE.filter(m => m in t.w), zeilen = Object.values(g).flatMap(x => x.flatMap(y => y[1])), werte = new Map(zeilen.map(z => [z.id, z])), schwach = [...punkte.deutlich, ...punkte.leicht].slice(0, Math.max(4, Math.min(6, punkte.deutlich.length)));
     el.innerHTML = `<h2>Zuchtwerte ${b ? "mit " + zname(b) : "der Kuh"}</h2><div class="zsw"><div class="chips" role="group" aria-label="Bulle dazurechnen"><button type="button" data-zb="" aria-pressed="${!b}">Nur die Kuh</button>${wahl.map(x => `<button type="button" data-zb="${h(x)}" aria-pressed="${x === bk}">${x === plan ? "Plan: " : ""}${zname(A.tiere.get(x))}</button>`).join("")}</div><div class="seg">${ansichten.map(([x, n]) => `<button type="button" data-an="${x}" aria-pressed="${x === S.ansicht}">${n}</button>`).join("")}</div></div>
       ${b ? `<a class="knopf breit" id="gz" href="#/paar/${k}/${bk}">Genau ansehen und festhalten</a>` : `<p class="fein leise">Tippe einen Bullen an, dann wird er dazugerechnet.</p>`}
+      ${b && !fremd && schwach.length ? `<div class="wird"><h3>Das wird aus den Schwächen</h3>${schwach.map(z => { const y = werte.get(z.id); return `<div><span>${h(kurzname(z.id))}</span><span class="zahl">${mwert(z.id, rund(z.wert, 2))} ${icon("pfeil")} ${y.kalb == null ? '<b class="leise">Bulle ohne Wert</b>' : `<b class="s-${y.stufe}">${mwert(z.id, rund(y.kalb, 2))}</b>`}</span></div>` }).join("")}</div>` : ""}
       ${kern.length ? `<div class="kz kern">${kern.map(m => { const y = b && !fremd && typeof b.w[m] === "number" ? (t.w[m] + b.w[m]) / 2 : null; return `<div><b>${mwert(m, y == null ? t.w[m] : rund(y, m === "RZEURO" ? 0 : 1))}</b><span>${h(MERKMALE[m].name.replace(/ \(.*/, ""))}</span>${b ? `<small class="leise">Kuh ${mwert(m, t.w[m])}<br>Bulle ${typeof b.w[m] === "number" ? mwert(m, b.w[m]) : "fehlt"}</small>` : ""}</div>` }).join("")}</div>` : hinweis("Für diese Kuh ist kein eigener Zuchtwert gespeichert." + (zeilen.some(z => z.geschaetzt) ? " Gezeigt sind Schätzungen aus der Abstammung (≈)." : ""))}
       ${fremd ? hinweis("Andere Rasse: Die Zuchtwerte haben eine eigene Vergleichsbasis und lassen sich nicht mit Holsteinwerten mitteln.") : ""}
       <div class="dl"><span><i class="f-kuh"></i>Kuh</span>${b ? `<span><i class="f-bulle"></i>${zname(b)}</span><span><i class="f-kalb"></i>Erwartete Kälber</span>` : ""}<span><i class="f-ziel"></i>Zielbereich</span></div><div class="dgg" id="dg"></div>
@@ -262,9 +275,13 @@ function zuchtwerte(t, top) {
   const waehle = (x, hin) => {
     if (x && x !== plan && !top.includes(x)) extra = x;
     bk = x; gewaehlt = {k, b: x}; mal();
-    if (hin) el.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start"});
+    if (hin) el.scrollIntoView({behavior: ruhig() ? "auto" : "smooth", block: "start"});
   };
   mal();
+  $$("[data-zu]").forEach(x => x.onclick = () => {
+    if (S.ansicht !== x.dataset.in) $(`[data-an="${x.dataset.in}"]`, el).click();
+    const z = $(`[data-m="${x.dataset.zu}"]`, el); z.scrollIntoView({behavior: ruhig() ? "auto" : "smooth", block: "center"}); z.classList.remove("blink"); void z.offsetWidth; z.classList.add("blink");
+  });
   return {waehle, plan: x => { plan = x || null; mal() }};
 }
 const VORRANG = {1: " Vorrang haben deine besten Kühe.", 2: " Vorrang haben deine schwächsten Kühe."};
@@ -433,7 +450,7 @@ function planseite() {
   const oben = `${PLAN("plan")}<section class="karte"><div class="kz"><div><b>${mit.length}</b><span>Tiere</span></div><div><b>${Object.keys(n).length}</b><span>Bullen</span></div><div><b>${zahl(verlust, 1, 1)}</b><span>Punkte Abstand zum besten</span></div></div><details><summary>Verteilung der Bullen</summary><p class="fein leise">Damit nicht alle Kälber denselben Vater haben, bekommt jeder Bulle höchstens ${p.grenze} Tiere (${zahl(A.einst.regeln.bulle_max_anteil)} %).${VORRANG[A.einst.regeln.plan_vorrang] || ""} <a href="#/grenzen">Ändern</a></p><table class="tab">${Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, x]) => `<tr><td><a href="#/bulle/${k}"><b>${zname(A.tiere.get(k))}</b></a><td class="zahl"><b>${x}</b></tr>`).join("")}</table></details></section>`;
   suchliste(z, "Kuh oder Bulle suchen", null, oben, () => {
     const x = l.map(y => [Math.max(trifft(y.kuh, z.q), z.q && y.bulle && trifft(y.bulle, z.q) ? 1 : 0), y]).filter(y => y[0]).sort((a, b) => b[0] - a[0]);
-    return x.length ? `<div class="liste breitliste">${x.map(([, y]) => y.bulle ? `<a class="${ton(y.bulle)}" href="#/paar/${y.kuh.kennung}/${y.bulle.kennung}"><span class="nr">${h(nr(y.kuh))}</span><span class="mi"><b>${zname(y.bulle)}</b><small>${zname(y.kuh)}${y.zustand.belegt ? " · belegt " + tag(y.zustand.belegt) : ""}</small>${y.sperma === "gesext" ? mk("tk", "sex", "gesext") + " " : ""}${pl.portionen(A.bestand, y.bulle.kennung, y.sperma) ? mk("gut", "kanne", "vorhanden") : mk("mittel", "korb", "bestellen")}${y.ueber ? " " + mk("schwach", "", "großer Abstand") : ""}</span><span class="re"><span class="wert">${zahl(y.punkte, 1, 1)}</span><small class="leise">Rang ${y.rang}</small></span></a>` : kuhzeile(y.kuh, "", "Kein passender Bulle frei")).join("")}</div>` : '<p class="laedt">Nichts gefunden.</p>';
+    return x.length ? `<div class="liste breitliste">${x.map(([, y]) => y.bulle ? `<a class="${ton(y.bulle)}" href="#/paar/${y.kuh.kennung}/${y.bulle.kennung}"><span class="nr">${h(nr(y.kuh))}</span><span class="mi"><b>${zname(y.bulle)}</b><small>${zname(y.kuh)}${y.zustand.belegt ? " · belegt " + tag(y.zustand.belegt) : ""}</small>${y.sperma === "gesext" ? mk("tk", "sex", "gesext") + " " : ""}${pl.portionen(A.bestand, y.bulle.kennung, y.sperma) ? mk("gut", "kanne", "vorhanden") : kanneLeer() ? "" : mk("mittel", "korb", "bestellen")}${y.ueber ? " " + mk("schwach", "", "großer Abstand") : ""}</span><span class="re"><span class="wert">${zahl(y.punkte, 1, 1)}</span><small class="leise">Rang ${y.rang}</small></span></a>` : kuhzeile(y.kuh, "", "Kein passender Bulle frei")).join("")}</div>` : '<p class="laedt">Nichts gefunden.</p>';
   });
   $("#cs").onclick = tun(async () => {
     const q = x => `"${String(x ?? "").replace(/^([=+@-])(?=\D)/, "'$1").replace(/"/g, '""')}"`, kom = x => x == null ? "" : zahl(x, 1).replace(/\./g, "");

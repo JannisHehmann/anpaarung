@@ -102,6 +102,21 @@ export function nameMitZeichen(t) {
 export const ton = t => { const z = zucht(t); return (z.rot ? " t-rot" : z.faktor ? " t-rf" : "") + (z.p ? " t-gold" : "") };
 export const zuchtMarken = t => { const z = zucht(t); return (t.art === "kuh" ? "" : z.rot ? '<span class="mk rb">Rotbunt</span>' : z.faktor ? '<span class="mk rb hell">Rotfaktor-Träger</span>' : "") + (z.p ? `<span class="mk gd">${z.p === 2 ? "Reinerbig hornlos" : "Hornlos"}</span>` : "") };
 
+// ----- Stärken und Schwächen aus den eigenen Zuchtwerten -----
+const ZUVIEL = {RZD: ["zu langsam", "zu schnell"], KTIE: ["zu wenig Tiefe", "zu viel Tiefe"], SPV: ["zu weit außen", "zu weit innen"], SPH: ["zu weit außen", "zu weit innen"], EBAL: ["hinten zu tief", "vorne zu tief"], BNEI: ["zu ansteigend", "zu abfallend"]};
+const KLARNAME = {RZD: "Melkbarkeit", RZM: "Milchleistung", RZN: "Nutzungsdauer", RZS: "Eutergesundheit", RZR: "Fruchtbarkeit", GES: "Gesundheit", KON: "Konzeption", FIT: "Euterfitness", KFIT: "Kälberfitness", DDC: "Mortellaro", MVH: "Melkverhalten"};
+/** Abstand zum Ziel in Streuungen, negativ = ungünstig. Merkmale ohne Ziel haben keinen */
+const abstand = (s, x) => s.art === "opt" ? -Math.abs(x - s.opt) / s.breite : (x - s.mittel) / s.sd;
+/** g: Ergebnis von genetik(kuh). Geschätzte Werte zählen nicht mit, denn sie gehören nicht dem Tier selbst.
+    deutlich: Stufe „schwach“; leicht: mindestens eine halbe Streuung daneben, bei Optimummerkmalen drei Viertel der Breite */
+export function profilpunkte(g) {
+  const l = Object.entries(g).flatMap(([ansicht, x]) => x.flatMap(y => y[1]).filter(z => z.stufe && z.kuh != null && !z.geschaetzt).map(z => ({id: z.id, ansicht, wert: z.kuh, stufe: z.stufe, art: z.ziel.art, d: abstand(z.ziel, z.kuh), wort: z.ziel.art === "opt" ? (ZUVIEL[z.id] || (EXTREME[z.id] || ["niedrig", "hoch"]).map(w => "zu " + w))[z.kuh < z.ziel.opt ? 0 : 1] : EXTREME[z.id]?.[0] || ""})));
+  const s = l.filter(z => z.stufe !== "gut").sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : 1));
+  return {bekannt: l.length, deutlich: s.filter(z => z.stufe === "schwach"), leicht: s.filter(z => z.stufe === "mittel" && z.d <= (z.art === "opt" ? -.75 : -.5)),
+    stark: l.filter(z => z.art === "hoch" && z.d >= 1).sort((a, b) => b.d - a.d || (a.id < b.id ? -1 : 1))};
+}
+export const kurzname = m => KLARNAME[m] || MERKMALE[m].name.replace(/ \(.*/, "");
+
 // ----- Diagramm: Kuh, Bulle und erwarteter Durchschnitt der Nachkommen. Jede Zeile wählt ihren Ausschnitt selbst -----
 /** sichtbarer Bereich in der Einheit des Merkmals: immer mit dem Mittel, mindestens 20 Punkte breit (90 bis 110), Ränder glatt */
 export function ausschnitt(s, werte) {
@@ -123,7 +138,7 @@ export function diagramm(gruppen, {solo = false, achse = null} = {}) {
     const band = kalb != null && M.art === "rel" ? flaeche("band", kalb - 8, kalb + 8) : "";
     const z1 = (k, x) => x == null ? "" : `<i class="z ${k}" style="left:${px(x)}%"></i>`;
     const urteil = z.stufe ? `<span class="${z.stufe === "schwach" ? "rot" : "leise"} fein">${{gut: s.art === "opt" ? "im Zielbereich" : "günstig", mittel: s.art === "opt" ? "abweichend" : "unter Mittel", schwach: s.art === "opt" ? "weit vom Ziel" : "deutlich unter Mittel"}[z.stufe]}</span>` : "";
-    return `<div class="dz${solo ? " solo" : ""}" data-m="${z.id}"><div class="k"><b>${h(M.name)}</b><span>${urteil} <b>${solo ? z.kuh == null ? "fehlt" : est + mwert(z.id, rund(z.kuh, 1)) : kalb == null ? "–" : est + mwert(z.id, kalb)}</b></span></div><div class="feld" aria-hidden="true"><div class="bahn">${zone}${band}${a.striche.map(x => `<span class="strich ${x === a.mitte ? "mitte" : ""}" style="left:${px(x)}%"></span>`).join("")}${z1("f-kuh" + (est ? " est" : ""), z.kuh)}${z1("f-bulle", z.bulle)}${z1("f-kalb", z.kalb)}</div><div class="achse">${a.striche.map(x => `<span style="left:${px(x)}%">${zahl(x, 2)}</span>`).join("")}</div></div><div class="w"><span>${h(l)}</span><span>${solo ? "" : `Kuh ${z.kuh == null ? "fehlt" : est + mwert(z.id, rund(z.kuh, 1))} · Bulle ${z.bulle == null ? "fehlt" : mwert(z.id, z.bulle)}`}</span><span>${h(r)}</span></div></div>`;
+    return `<div class="dz${solo ? " solo" : ""}" data-m="${z.id}"><div class="k"><b>${h(M.name)}</b><span>${urteil} <b>${solo ? z.kuh == null ? "fehlt" : est + mwert(z.id, rund(z.kuh, M.art === "pr" ? 2 : 1)) : kalb == null ? "–" : est + mwert(z.id, kalb)}</b></span></div><div class="feld" aria-hidden="true"><div class="bahn">${zone}${band}${a.striche.map(x => `<span class="strich ${x === a.mitte ? "mitte" : ""}" style="left:${px(x)}%"></span>`).join("")}${z1("f-kuh" + (est ? " est" : ""), z.kuh)}${z1("f-bulle", z.bulle)}${z1("f-kalb", z.kalb)}</div><div class="achse">${a.striche.map(x => `<span style="left:${px(x)}%">${zahl(x, 2)}</span>`).join("")}</div></div><div class="w"><span>${h(l)}</span><span>${solo ? "" : `Kuh ${z.kuh == null ? "fehlt" : est + mwert(z.id, rund(z.kuh, M.art === "pr" ? 2 : 1))} · Bulle ${z.bulle == null ? "fehlt" : mwert(z.id, z.bulle)}`}</span><span>${h(r)}</span></div></div>`;
   }).join("")}</div>`).join("");
 }
 
