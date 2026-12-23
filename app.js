@@ -206,11 +206,11 @@ const plus = (l, fn) => l.length ? `<ul class="pm">${l.map(fn).join("")}</ul>` :
 const nachteile = a => [...a.nachteile.slice(0, 2).map(x => `${h(x.name)} <small class="leise">${h(x.text)}</small>`),
   ...a.risiken.filter(x => x.anteil >= 30 && x.anteil >= x.schnitt + 10 && !a.nachteile.some(n => n.name === x.name)).slice(0, 2).map(x => `${h(x.name)} <small class="leise">${x.anteil} % der Töchter unter ${zahl(x.schwelle)}, mit Ø-Bulle ${x.schnitt} %</small>`), ...a.hinweise.map(h)];
 const minusZeile = t => `<li>${icon("minus").replace('class="ic"', 'class="ic m"')}<span>${t}</span></li>`;
-/** Bulle auf einen Blick; Antippen öffnet die Auswertung mit „Anpaarung festhalten“ */
+/** Bulle auf einen Blick; Antippen rechnet ihn in die Zuchtwerte der Kuh darunter ein */
 function bullenkarte(t, a, i) {
   const b = A.tiere.get(a.bulle), v = a.vorteile.slice(0, 3).map(x => h(x.name)).join(", "), n = nachteile(a)[0];
-  return `<a class="karte bk ${vorratText(a.bulle) ? "da" : ""}${ton(b)}" data-b="${h(a.bulle)}" href="#/paar/${t.kennung}/${a.bulle}"><span class="top"><span class="rang">${i + 1}</span><span class="na"><b>${zname(b)}</b><small class="leise">${h(station(b))}</small></span><span class="pkt">${zahl(a.punkte, 1, 1)}</span>${icon("pfeil")}</span>
-    <span class="marken">${vorratMarke(a.bulle)}${b.gesext ? mk("tk", "sex", "gesext") : ""}<small class="leise">Sicherheit ${a.sicherheit.stufe}</small></span><ul class="pm">${v ? `<li>${icon("plus").replace('class="ic"', 'class="ic p"')}<span>${v}</span></li>` : ""}${n ? minusZeile(n) : ""}</ul></a>`;
+  return `<button type="button" class="karte bk ${vorratText(a.bulle) ? "da" : ""}${ton(b)}" data-b="${h(a.bulle)}" aria-pressed="false"><span class="top"><span class="rang">${i + 1}</span><span class="na"><b>${zname(b)}</b><small class="leise">${h(station(b))}</small></span><span class="pkt">${zahl(a.punkte, 1, 1)}</span></span>
+    <span class="marken">${vorratMarke(a.bulle)}${b.gesext ? mk("tk", "sex", "gesext") : ""}<small class="leise">Sicherheit ${a.sicherheit.stufe}</small></span><ul class="pm">${v ? `<li>${icon("plus").replace('class="ic"', 'class="ic p"')}<span>${v}</span></li>` : ""}${n ? minusZeile(n) : ""}</ul></button>`;
 }
 const wahlGesext = k => A.einst.gesext.bevorzugt.includes(k) ? "bevorzugt" : A.einst.gesext.gesperrt.includes(k) ? "gesperrt" : "";
 function kuh(k) {
@@ -225,23 +225,56 @@ function kuh(k) {
     ${e.schwaechen.length ? `<div class="fein"><b>Schwächen:</b> ${h(e.schwaechen.join(", "))}</div>` : ""}${e.abdeckung_kuh < 50 ? `<div class="fein rot">${e.abdeckung_kuh ? `Nur ${e.abdeckung_kuh} % der` : "Keine"} Zuchtwerte bekannt, Vorschlag unsicher</div>` : ""}${t.abgang ? hinweis("Abgegangen am " + tag(t.abgang)) : ""}${e.zu_jung ? '<div class="fein">Noch zu jung für die Besamung und deshalb noch nicht im Herdenplan. Die Vorschläge gelten für später.</div>' : ""}</section>
     ${geplant ? `<h2 style="margin:.7rem .2rem .45rem">Dein Bulle laut Herdenplan</h2><div id="pb"><section class="karte leise">Die Herde wird verteilt …</section></div>` : ""}
     <h2 style="margin:.7rem .2rem .45rem">${geplant ? "Zum Vergleich: genetisch die drei besten" : "Die drei besten Bullen"}</h2>${e.top.length ? `<div class="drei">${e.top.map((a, i) => bullenkarte(t, a, i)).join("")}</div>` : ""}${e.top.length ? "" : `<section class="karte">${h(e.grund || "Alle Bullen sind durch deine Grenzen ausgeschlossen.")}</section>`}
+    <section class="karte zs" id="zs"></section>
     <section class="karte"><button class="zweit breit" id="an">${icon("suche")}Anderen Bullen prüfen</button>${e.weitere.length ? `<details><summary>Nächstbeste Bullen</summary><div class="liste">${e.weitere.map((a, i) => `<a class="${ton(A.tiere.get(a.bulle))}" href="#/paar/${k}/${a.bulle}"><span class="nr">${i + 4}</span><span class="mi"><b>${zname(A.tiere.get(a.bulle))}</b><small>${vorratText(a.bulle) ? "Vorhanden: " + vorratText(a.bulle) : "Bestellen"}</small></span><span class="wert">${zahl(a.punkte, 1, 1)}</span></a>`).join("")}</div></details>` : ""}
     ${e.ausgeschlossen.length ? `<details><summary>${e.ausgeschlossen.length} ausgeschlossene Bullen</summary><ul>${e.ausgeschlossen.slice(0, 40).map(a => `<li class="fein" style="padding:.3rem 0"><b>${zname(A.tiere.get(a.bulle))}</b> <span class="leise">${h(a.gruende.join("; "))}</span></li>`).join("")}</ul>${e.ausgeschlossen.length > 40 ? '<p class="fein leise">Gezeigt sind die 40 besten davon.</p>' : ""}</details>` : ""}</section>
     <section class="karte gsr" id="gs"><h2>Gesextes Sperma</h2><p class="leise">Wird berechnet …</p></section>
     <section class="karte"><h2>Mehr zum Tier</h2><dl>${fakt("Index (Herde = 100)", zahl(s?.index, 1, 1))}${fakt("Daten vollständig", e.abdeckung_kuh + " %")}${fakt("Geboren", tag(t.geburt))}${fakt("Letzte Kalbung", tag(t.kalbung))}${fakt("Vater", h(t.vater || "unbekannt"))}${fakt("Muttervater", h(t.muttervater || "unbekannt"))}${fakt("Mutter", h(t.mutter || "unbekannt"))}${fakt("Eigene Inzucht", zahl(100 * r.baum.verwandt(...r.baum.von(k)), 1) + " %")}${l ? fakt("Leistung", `${zahl(l.m_kg, 0)} kg, ${zahl(l.f_proz, 2)} % F, ${zahl(l.e_proz, 2)} % E`) : ""}${fakt("Zuchtwerte", h((t.zw || "keine").replace("VIT, ", "")) + (t.st ? ", " + tag(t.st) : ""))}</dl>${t.notiz ? `<p class="fein leise">${h(t.notiz)}</p>` : ""}
     ${wertliste(t)}${ereignisliste(k)}${defektliste(r, t)}</section>`;
   if ($("#be")) $("#be").onclick = () => kuhBearbeiten(t);
-  $("#an").onclick = () => bulleWaehlen("Anderen Bullen prüfen", b => location.hash = `#/paar/${k}/${b.kennung}`);
-  const n = seitennr;
-  setTimeout(() => { if (n !== seitennr) return; if (geplant) planKarte(t); gesextKarte(t) }, 20);
+  $("#an").onclick = () => bulleWaehlen("Anderen Bullen prüfen", b => zw.waehle(b.kennung, 1));
+  const zw = zuchtwerte(t, e.top.map(a => a.bulle)), n = seitennr;
+  setTimeout(() => { if (n !== seitennr) return; if (geplant) { planKarte(t); zw.plan(imPlan().get(k)?.bulle?.kennung) } gesextKarte(t) }, 20);
 }
+const KERNWERTE = ["RZG", "RZEURO", "RZM", "RZN", "RZS", "RZR", "RZE", "RZD", "GES"];
+let gewaehlt = {};       // zuletzt eingerechneter Bulle; bleibt beim Zurückblättern stehen, gilt nur für diese Kuh
+/** Zuchtwerte der Kuh allein. Ein gewählter Bulle wird dazugerechnet: sein Wert und der erwartete Schnitt der Kälber */
+function zuchtwerte(t, top) {
+  const r = rechner(), el = $("#zs"), k = t.kennung; let plan = null, bk = gewaehlt.k === k && A.tiere.has(gewaehlt.b) ? gewaehlt.b : null, extra = bk;
+  const ansichten = [["exterieur", "Exterieur"], ["leistung", "Leistung"], ["gesundheit", "Gesundheit"]];
+  const mal = () => {
+    const b = bk && A.tiere.get(bk), g = r.genetik(t, b), fremd = b ? r.gruppe(t) !== r.gruppe(b) : r.gruppe(t) !== "Holstein";
+    const wahl = [...new Set([plan, ...top, extra].filter(Boolean))], alle = wahl.map(x => A.tiere.get(x)), achse = new Map(Object.keys(MERKMALE).map(m => [m, alle.map(x => x.w[m]).filter(x => typeof x === "number")]));
+    const kern = KERNWERTE.filter(m => m in t.w), zeilen = Object.values(g).flatMap(x => x.flatMap(y => y[1]));
+    el.innerHTML = `<h2>Zuchtwerte ${b ? "mit " + zname(b) : "der Kuh"}</h2><div class="zsw"><div class="chips" role="group" aria-label="Bulle dazurechnen"><button type="button" data-zb="" aria-pressed="${!b}">Nur die Kuh</button>${wahl.map(x => `<button type="button" data-zb="${h(x)}" aria-pressed="${x === bk}">${x === plan ? "Plan: " : ""}${zname(A.tiere.get(x))}</button>`).join("")}</div><div class="seg">${ansichten.map(([x, n]) => `<button type="button" data-an="${x}" aria-pressed="${x === S.ansicht}">${n}</button>`).join("")}</div></div>
+      ${b ? `<a class="knopf breit" id="gz" href="#/paar/${k}/${bk}">Genau ansehen und festhalten</a>` : `<p class="fein leise">Tippe einen Bullen an, dann wird er dazugerechnet.</p>`}
+      ${kern.length ? `<div class="kz kern">${kern.map(m => { const y = b && !fremd && typeof b.w[m] === "number" ? (t.w[m] + b.w[m]) / 2 : null; return `<div><b>${mwert(m, y == null ? t.w[m] : rund(y, m === "RZEURO" ? 0 : 1))}</b><span>${h(MERKMALE[m].name.replace(/ \(.*/, ""))}</span>${b ? `<small class="leise">Kuh ${mwert(m, t.w[m])}<br>Bulle ${typeof b.w[m] === "number" ? mwert(m, b.w[m]) : "fehlt"}</small>` : ""}</div>` }).join("")}</div>` : hinweis("Für diese Kuh ist kein eigener Zuchtwert gespeichert." + (zeilen.some(z => z.geschaetzt) ? " Gezeigt sind Schätzungen aus der Abstammung (≈)." : ""))}
+      ${fremd ? hinweis("Andere Rasse: Die Zuchtwerte haben eine eigene Vergleichsbasis und lassen sich nicht mit Holsteinwerten mitteln.") : ""}
+      <div class="dl"><span><i class="f-kuh"></i>Kuh</span>${b ? `<span><i class="f-bulle"></i>${zname(b)}</span><span><i class="f-kalb"></i>Erwartete Kälber</span>` : ""}<span><i class="f-ziel"></i>Zielbereich</span></div><div class="dgg" id="dg"></div>
+      <p class="fein leise">${b ? "Große Zahl: erwarteter Durchschnitt der Kälber, keine Zusage für ein einzelnes. Etwa zwei Drittel liegen im hellgrünen Band. " : ""}Der dunkle Strich ist das Mittel. ≈ und offener Kreis: aus der Abstammung geschätzt.${b && zeilen.some(z => z.versetzt) ? " Die Zuchtwerte der Kuh stammen von einer älteren Basis, der Vergleich ist nur ungefähr." : ""}</p>`;
+    const bild = () => { $("#dg", el).innerHTML = diagramm(g[S.ansicht], {solo: !b, achse}) }; bild();
+    $$("[data-an]", el).forEach(x => x.onclick = () => { S.ansicht = x.dataset.an; $$("[data-an]", el).forEach(y => y.setAttribute("aria-pressed", y === x)); bild() });
+    $$("[data-zb]", el).forEach(x => x.onclick = () => waehle(x.dataset.zb || null));
+    const c = $(".chips", el), an = $("[aria-pressed=true]", c); c.scrollLeft = Math.max(0, an.offsetLeft - c.offsetLeft - 60);
+    karten();
+  };
+  const karten = () => $$(".bk").forEach(x => { x.setAttribute("aria-pressed", x.dataset.b === bk); x.onclick = () => waehle(x.dataset.b === bk ? null : x.dataset.b, x.dataset.b !== bk) });
+  const waehle = (x, hin) => {
+    if (x && x !== plan && !top.includes(x)) extra = x;
+    bk = x; gewaehlt = {k, b: x}; mal();
+    if (hin) el.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth", block: "start"});
+  };
+  mal();
+  return {waehle, plan: x => { plan = x || null; mal() }};
+}
+const VORRANG = {1: " Vorrang haben deine besten Kühe.", 2: " Vorrang haben deine schwächsten Kühe."};
 /** Bulle aus dem Herdenplan und warum er vom genetisch besten abweicht */
 function planKarte(t) {
   const z = imPlan().get(t.kennung), g = `${plan().grenze} Tiere (${zahl(A.einst.regeln.bulle_max_anteil)} %)`;
   if (!z?.bulle) { $("#pb").innerHTML = '<section class="karte">Für dieses Tier ist im Herdenplan kein passender Bulle frei.</section>'; return }
   const b = z.top[0], gleich = b.kennung === z.bulle.kennung;
   const grund = gleich ? `Er ist auch genetisch der beste für diese Kuh und insgesamt für ${jeBulle(b.kennung)} Tiere eingeplant, erlaubt sind ${plan().grenze} (${zahl(A.einst.regeln.bulle_max_anteil)} %).`
-    : `Genetisch vorn liegt <b>${zname(b)}</b>, ${zahl(z.verlust, 1, 1)} Punkte besser. ${jeBulle(b.kennung) >= plan().grenze ? `Er ist aber schon für ${g} eingeplant, mehr erlaubt deine Grenze je Bulle nicht.` : "Für die Herde insgesamt ist diese Verteilung besser."}`;
+    : `Genetisch vorn liegt <b>${zname(b)}</b>, ${zahl(z.verlust, 1, 1)} Punkte besser. ${jeBulle(b.kennung) >= plan().grenze ? `Er ist aber schon für ${g} eingeplant, mehr erlaubt deine Grenze je Bulle nicht.${VORRANG[A.einst.regeln.plan_vorrang] || ""}` : "Für die Herde insgesamt ist diese Verteilung besser."}`;
   $("#pb").innerHTML = `${bullenkarte(t, rechner().anpaarung(t, z.bulle), z.rang - 1)}<p class="fein leise" style="margin:.1rem .2rem .9rem">${grund}${z.sperma === "gesext" ? " Vorgesehen ist gesextes Sperma." : ""}</p>`;
 }
 function gesextKarte(t) {
@@ -397,7 +430,7 @@ function planseite() {
   const p = plan(), z = S.plan, l = [...p.zeilen].sort((a, b) => nachNr(a.kuh, b.kuh)), mit = l.filter(x => x.bulle), n = {};
   for (const x of mit) n[x.bulle.kennung] = (n[x.bulle.kennung] || 0) + 1;
   const verlust = mit.reduce((a, x) => a + x.verlust, 0) / (mit.length || 1);
-  const oben = `${PLAN("plan")}<section class="karte"><div class="kz"><div><b>${mit.length}</b><span>Tiere</span></div><div><b>${Object.keys(n).length}</b><span>Bullen</span></div><div><b>${zahl(verlust, 1, 1)}</b><span>Punkte Abstand zum besten</span></div></div><details><summary>Verteilung der Bullen</summary><p class="fein leise">Damit nicht alle Kälber denselben Vater haben, bekommt jeder Bulle höchstens ${p.grenze} Tiere (${zahl(A.einst.regeln.bulle_max_anteil)} %).</p><table class="tab">${Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, x]) => `<tr><td><a href="#/bulle/${k}"><b>${zname(A.tiere.get(k))}</b></a><td class="zahl"><b>${x}</b></tr>`).join("")}</table></details></section>`;
+  const oben = `${PLAN("plan")}<section class="karte"><div class="kz"><div><b>${mit.length}</b><span>Tiere</span></div><div><b>${Object.keys(n).length}</b><span>Bullen</span></div><div><b>${zahl(verlust, 1, 1)}</b><span>Punkte Abstand zum besten</span></div></div><details><summary>Verteilung der Bullen</summary><p class="fein leise">Damit nicht alle Kälber denselben Vater haben, bekommt jeder Bulle höchstens ${p.grenze} Tiere (${zahl(A.einst.regeln.bulle_max_anteil)} %).${VORRANG[A.einst.regeln.plan_vorrang] || ""} <a href="#/grenzen">Ändern</a></p><table class="tab">${Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, x]) => `<tr><td><a href="#/bulle/${k}"><b>${zname(A.tiere.get(k))}</b></a><td class="zahl"><b>${x}</b></tr>`).join("")}</table></details></section>`;
   suchliste(z, "Kuh oder Bulle suchen", null, oben, () => {
     const x = l.map(y => [Math.max(trifft(y.kuh, z.q), z.q && y.bulle && trifft(y.bulle, z.q) ? 1 : 0), y]).filter(y => y[0]).sort((a, b) => b[0] - a[0]);
     return x.length ? `<div class="liste breitliste">${x.map(([, y]) => y.bulle ? `<a class="${ton(y.bulle)}" href="#/paar/${y.kuh.kennung}/${y.bulle.kennung}"><span class="nr">${h(nr(y.kuh))}</span><span class="mi"><b>${zname(y.bulle)}</b><small>${zname(y.kuh)}${y.zustand.belegt ? " · belegt " + tag(y.zustand.belegt) : ""}</small>${y.sperma === "gesext" ? mk("tk", "sex", "gesext") + " " : ""}${pl.portionen(A.bestand, y.bulle.kennung, y.sperma) ? mk("gut", "kanne", "vorhanden") : mk("mittel", "korb", "bestellen")}${y.ueber ? " " + mk("schwach", "", "großer Abstand") : ""}</span><span class="re"><span class="wert">${zahl(y.punkte, 1, 1)}</span><small class="leise">Rang ${y.rang}</small></span></a>` : kuhzeile(y.kuh, "", "Kein passender Bulle frei")).join("")}</div>` : '<p class="laedt">Nichts gefunden.</p>';
@@ -446,7 +479,7 @@ function festgehalten() {
 const einstSpeichern = async e => { pruefen(e); await aendern(x => { x.einst = e }, 1) };
 const feld = (pfad, name, w) => `<div class="zeile"><label for="${pfad}">${name}</label>${typeof w === "boolean" ? `<input type="checkbox" id="${pfad}" data-f="${pfad}" ${w ? "checked" : ""}>` : `<input id="${pfad}" data-f="${pfad}" inputmode="decimal" value="${w == null ? "" : String(w).replace(".", ",")}">`}</div>`;
 /** hat der Benutzer dieses Feld seit dem Anzeigen geändert? Nur dann wird es übernommen, sonst ginge eine Änderung vom anderen Gerät verloren */
-const beruehrt = i => i.type === "checkbox" ? i.checked !== i.defaultChecked : i.value !== i.defaultValue;
+const beruehrt = i => i.tagName === "SELECT" ? !i.selectedOptions[0]?.defaultSelected : i.type === "checkbox" ? i.checked !== i.defaultChecked : i.value !== i.defaultValue;
 /** Geänderte Felder in eine Kopie der Einstellungen übertragen */
 function ablesen() {
   const e = structuredClone(A.einst);
@@ -480,7 +513,7 @@ function grenzen() {
   const gr = {}; for (const m of NUMERISCH) if (!m.startsWith("EIN_")) (gr[MERKMALE[m].gruppe] ??= []).push(m);
   app.innerHTML = `<section class="karte"><h2>Harte Grenzen für Bullen</h2><p class="fein leise">Wer eine Grenze verletzt, wird nie vorgeschlagen. Beispiel: RZD höchstens 95 schließt alle ab 96 aus. Alle Merkmale einzeln findest du unter <a href="#/merkmale">Ziel und Grenze je Merkmal</a>.</p><div id="gb">${Object.entries(e.grenzen).map(([m, w]) => gz(m, w)).join("")}</div><select id="gn" aria-label="Grenze hinzufügen"><option value="">Grenze hinzufügen …</option>${Object.entries(gr).map(([n, l]) => `<optgroup label="${h(n)}">${l.map(m => `<option value="${m}">${h(MERKMALE[m].name)}</option>`).join("")}</optgroup>`).join("")}</select>${feld("regeln.unbekannt_ausschliessen", "Bullen ohne Wert in diesem Merkmal auch ausschließen", !!r.unbekannt_ausschliessen)}</section>
     <section class="karte"><h2>Welche Bullen kommen in Frage?</h2>${[["lieferbar", "Lieferbar, von einer Station bestätigt"], ["aktiv", "Laut BRS aktiv, Lieferung nicht bestätigt"], ["unbekannt", "Nur in der Interbull-Liste"]].map(([k, n]) => `<div class="zeile"><label for="s_${k}">${n}</label><input type="checkbox" id="s_${k}" data-st="${k}" ${st.includes(k) ? "checked" : ""}></div>`).join("")}${feld("regeln.abdeckung_min", "Mindestens bekannte Merkmale (%)", r.abdeckung_min)}</section>
-    <section class="karte"><h2>Inzucht und Verteilung</h2>${feld("regeln.inzucht_max", "Höchste Inzucht des Kalbes (%)", r.inzucht_max)}${feld("regeln.inzucht_abzug", "Punktabzug je 1 % Inzucht", r.inzucht_abzug)}${feld("regeln.bulle_max_anteil", "Höchstanteil je Bulle im Plan (%)", r.bulle_max_anteil)}${feld("regeln.plan_verlust_max", "Im Plan höchstens … Punkte Abstand", r.plan_verlust_max)}${feld("regeln.alter_min_monate", "Rinder ab … Monaten im Plan", r.alter_min_monate)}</section>
+    <section class="karte"><h2>Inzucht und Verteilung</h2>${feld("regeln.inzucht_max", "Höchste Inzucht des Kalbes (%)", r.inzucht_max)}${feld("regeln.inzucht_abzug", "Punktabzug je 1 % Inzucht", r.inzucht_abzug)}${feld("regeln.bulle_max_anteil", "Höchstanteil je Bulle im Plan (%)", r.bulle_max_anteil)}<label class="f">Wer bekommt die besten Bullen zuerst?<select data-f="regeln.plan_vorrang">${[[1, "Die besten Kühe"], [0, "Egal, wo er am besten passt"], [2, "Die schwächsten Kühe"]].map(([k, t]) => `<option value="${k}" ${k === r.plan_vorrang ? "selected" : ""}>${t}</option>`).join("")}</select></label><p class="fein leise">Empfohlen: die besten Kühe, denn von ihnen kommt die Nachzucht. Der Vorsprung eines guten Bullen zählt nur, wenn das Kuhkalb in der Herde bleibt.</p>${feld("regeln.plan_verlust_max", "Im Plan höchstens … Punkte Abstand", r.plan_verlust_max)}${feld("regeln.alter_min_monate", "Rinder ab … Monaten im Plan", r.alter_min_monate)}</section>
     <section class="karte"><h2>Erbfehler und Kalbung</h2><p class="fein leise">Sind beide Träger desselben Erbfehlers, ist die Paarung immer ausgeschlossen. Unbekannt gilt nie als frei.</p>${feld("regeln.traeger_grenze", "Trägerbullen ausschließen, wenn die Kuh ab … % Träger ist", r.traeger_grenze)}${feld("regeln.abzug_traeger_unbekannt", "Punktabzug bei offenem Risiko", r.abzug_traeger_unbekannt)}${feld("regeln.kvd_rind", "Kalbeverlauf bei Rindern mindestens", r.kvd_rind)}${feld("regeln.kvd_abzug", "Punktabzug je fehlendem Punkt", r.kvd_abzug)}</section>
     <section class="karte"><h2>Anpassung an die Kuh</h2>${feld("regeln.korrektur", "Stärke des Schwächenausgleichs (0 = aus)", r.korrektur)}${feld("regeln.ziel_herde", "Kälber sollen den Herdenschnitt halten", !!r.ziel_herde)}${feld("regeln.einstufung_abstand", "Einstufung mehr als … Punkte unter Herdenmittel ist eine Schwäche", r.einstufung_abstand)}${feld("regeln.bonus_a2a2", "Zusatzpunkte für A2A2", r.bonus_a2a2)}${feld("regeln.bonus_hornlos", "Zusatzpunkte für hornlos", r.bonus_hornlos)}</section>
     <button type="button" class="zweit breit" id="std" style="margin-bottom:.9rem">Auf Vorgaben zurücksetzen</button>${speicherleiste}`;

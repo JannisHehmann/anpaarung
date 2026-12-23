@@ -149,15 +149,25 @@ export function zuordnen(werte, grenze) {
   return wahl;
 }
 
+/** Map(kennung → Gewicht) für die Verteilung knapper Bullen. Der Gewinn durch einen guten Bullen zählt nur, wenn das Kalb in der Herde bleibt.
+    1: bei den besten Kühen am meisten (Vorgabe), 2: bei den schwächsten, 0: überall gleich. Ohne ausreichende Zuchtwerte immer hinten. */
+export function vorrang(r, kuehe) {
+  const art = r.e.regeln.plan_vorrang;
+  if (art !== 1 && art !== 2) return new Map(kuehe.map(t => [t.kennung, 1]));
+  const ix = kuehe.filter(t => r.abdeckung(t.w) >= 70).map(t => ({kennung: t.kennung, x: (art === 1 ? -1 : 1) * rund(r.index(t.w), 6)})).sort((a, b) => a.x - b.x || nachKennung(a, b));
+  return new Map([...kuehe.map(t => [t.kennung, .3]), ...ix.map((z, i) => [z.kennung, 1 - .7 * i / Math.max(1, ix.length - 1)])]);
+}
+
 export function herdenplan(r, ereignisse, gesextIds, bestand) {
   const g = r.e.regeln, kuehe = r.aktive.filter(t => r.gruppe(t) === "Holstein" && !r.zuJung(t)), grenze = Math.max(1, Math.ceil(kuehe.length * g.bulle_max_anteil / 100));
+  const gewicht = vorrang(r, kuehe);
   const zeilen = kuehe.map(t => {
     const ok = r.rangliste(t).filter(x => !x[2].length), best = ok[0]?.[0] ?? null, sex = gesextIds.has(t.kennung);
     let nah = ok;
     if (sex && r.e.gesext.plan) { const x = ok.filter(x => hatGesext(x[1], bestand)); if (x.length) nah = x }
     nah = nah.slice(0, 60);
     // Abweichungen über der Grenze bleiben möglich, damit keine Kuh leer ausgeht, werden aber gemieden
-    return {t, ok, sex, best, echt: new Map(nah.map(x => [x[1].kennung, x[0]])), werte: new Map(nah.map(x => [x[1].kennung, x[0] - (best - x[0] > g.plan_verlust_max ? 10 : 0)]))};
+    return {t, ok, sex, best, echt: new Map(nah.map(x => [x[1].kennung, x[0]])), werte: new Map(nah.map(x => [x[1].kennung, gewicht.get(t.kennung) * x[0] - (best - x[0] > g.plan_verlust_max ? 10 : 0)]))};
   });
   const wahl = zuordnen(zeilen.map(z => z.werte), grenze);
   return {grenze, zeilen: zeilen.map(({t, ok, sex, best, echt}, i) => {

@@ -114,15 +114,16 @@ export function ausschnitt(s, werte) {
   for (let i = 0; i <= Math.round((bis - von) / schritt); i++) striche.push(fein(von + i * schritt));
   return {von, bis, striche, mitte, e};
 }
-export function diagramm(gruppen) {
+/** achse: Map(Merkmal → weitere Werte), damit der Ausschnitt beim Umschalten zwischen Bullen stehen bleibt */
+export function diagramm(gruppen, {solo = false, achse = null} = {}) {
   return gruppen.map(([name, zeilen]) => `<div class="dgr"><h3>${h(name)}</h3>${zeilen.map(z => {
     const s = z.ziel, M = MERKMALE[z.id], [l, r] = EXTREME[z.id] || ["", ""], est = z.geschaetzt ? "≈ " : "", kalb = z.kalb == null ? null : rund(z.kalb, 2);
-    const a = ausschnitt(s, [z.kuh, z.bulle, z.kalb].filter(x => x != null)), px = v => Math.max(0, Math.min(100, (v - a.von) / (a.bis - a.von) * 100)), flaeche = (k, x, y) => `<span class="${k}" style="left:${px(x)}%;width:${px(y) - px(x)}%"></span>`;
+    const a = ausschnitt(s, [z.kuh, z.bulle, z.kalb, ...(achse?.get(z.id) || [])].filter(x => x != null)), px = v => Math.max(0, Math.min(100, (v - a.von) / (a.bis - a.von) * 100)), flaeche = (k, x, y) => `<span class="${k}" style="left:${px(x)}%;width:${px(y) - px(x)}%"></span>`;
     const zone = s.art === "hoch" ? flaeche("zone", s.mittel, a.bis) : s.art === "opt" ? flaeche("zone", s.opt - s.breite / 2, s.opt + s.breite / 2) : "";
     const band = kalb != null && M.art === "rel" ? flaeche("band", kalb - 8, kalb + 8) : "";
     const z1 = (k, x) => x == null ? "" : `<i class="z ${k}" style="left:${px(x)}%"></i>`;
     const urteil = z.stufe ? `<span class="${z.stufe === "schwach" ? "rot" : "leise"} fein">${{gut: s.art === "opt" ? "im Zielbereich" : "günstig", mittel: s.art === "opt" ? "abweichend" : "unter Mittel", schwach: s.art === "opt" ? "weit vom Ziel" : "deutlich unter Mittel"}[z.stufe]}</span>` : "";
-    return `<div class="dz"><div class="k"><b>${h(M.name)}</b><span>${urteil} <b>${kalb == null ? "–" : est + mwert(z.id, kalb)}</b></span></div><div class="feld" aria-hidden="true"><div class="bahn">${zone}${band}${a.striche.map(x => `<span class="strich ${x === a.mitte ? "mitte" : ""}" style="left:${px(x)}%"></span>`).join("")}${z1("f-kuh" + (est ? " est" : ""), z.kuh)}${z1("f-bulle", z.bulle)}${z1("f-kalb", z.kalb)}</div><div class="achse">${a.striche.map(x => `<span style="left:${px(x)}%">${zahl(x, 2)}</span>`).join("")}</div></div><div class="w"><span>${h(l)}</span><span>Kuh ${z.kuh == null ? "fehlt" : est + mwert(z.id, rund(z.kuh, 1))} · Bulle ${z.bulle == null ? "fehlt" : mwert(z.id, z.bulle)}</span><span>${h(r)}</span></div></div>`;
+    return `<div class="dz${solo ? " solo" : ""}" data-m="${z.id}"><div class="k"><b>${h(M.name)}</b><span>${urteil} <b>${solo ? z.kuh == null ? "fehlt" : est + mwert(z.id, rund(z.kuh, 1)) : kalb == null ? "–" : est + mwert(z.id, kalb)}</b></span></div><div class="feld" aria-hidden="true"><div class="bahn">${zone}${band}${a.striche.map(x => `<span class="strich ${x === a.mitte ? "mitte" : ""}" style="left:${px(x)}%"></span>`).join("")}${z1("f-kuh" + (est ? " est" : ""), z.kuh)}${z1("f-bulle", z.bulle)}${z1("f-kalb", z.kalb)}</div><div class="achse">${a.striche.map(x => `<span style="left:${px(x)}%">${zahl(x, 2)}</span>`).join("")}</div></div><div class="w"><span>${h(l)}</span><span>${solo ? "" : `Kuh ${z.kuh == null ? "fehlt" : est + mwert(z.id, rund(z.kuh, 1))} · Bulle ${z.bulle == null ? "fehlt" : mwert(z.id, z.bulle)}`}</span><span>${h(r)}</span></div></div>`;
   }).join("")}</div>`).join("");
 }
 

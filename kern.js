@@ -478,12 +478,13 @@ export class Rechner {
     return erg;
   }
   /** Gemittelt wird nur innerhalb desselben Zuchtwertmerkmals; Einstufungsnoten gehen nie ein. */
-  genetik(kuh, bulle) {
+  /** Ohne Bullen: nur die Werte der Kuh, eingestuft nach ihrem eigenen Stand */
+  genetik(kuh, bulle = null) {
     const fremd = this.gruppe(kuh) !== "Holstein", est = fremd ? {} : this.schaetzung(kuh), erg = {};
     for (const [ansicht, gruppen] of Object.entries(GRUPPEN)) erg[ansicht] = gruppen.map(([name, ms]) => [name, ms.map(m => {
-      const s = this.ziel(m), k = kuh.w[m] ?? null, g = k == null ? est[m] ?? null : null, b = bulle.w[m] ?? null, x = k ?? g, kalb = x == null || b == null || fremd ? null : (x + b) / 2;
-      const jk = basisjahr(kuh.stm?.[m] || kuh.st), jb = basisjahr(bulle.stm?.[m] || bulle.st);
-      return {id: m, ziel: s, kuh: x, geschaetzt: g != null, bulle: b, kalb, stufe: stufe(s, kalb), versetzt: k != null && b != null && !!jk && !!jb && jk !== jb};
+      const s = this.ziel(m), k = kuh.w[m] ?? null, g = k == null ? est[m] ?? null : null, b = bulle?.w[m] ?? null, x = k ?? g, kalb = x == null || b == null || fremd ? null : (x + b) / 2;
+      const jk = basisjahr(kuh.stm?.[m] || kuh.st), jb = bulle && basisjahr(bulle.stm?.[m] || bulle.st);
+      return {id: m, ziel: s, kuh: x, geschaetzt: g != null, bulle: b, kalb, stufe: fremd && !bulle ? null : stufe(s, bulle ? kalb : x), versetzt: k != null && b != null && !!jk && !!jb && jk !== jb};
     })]);
     return erg;
   }
