@@ -506,19 +506,20 @@ function ablesen() {
 const speicherleiste = '<div class="fest"><button id="sp">Speichern</button></div>';
 function zuchtziel() {
   kopf("Zuchtziel", "mehr");
-  const e = A.einst, v = e.varianten.find(x => x.id === e.variante), fest = STANDARD.varianten.some(x => x.id === v.id);
+  const e = A.einst, v = e.varianten.find(x => x.id === e.variante), fest = STANDARD.varianten.some(x => x.id === v.id), teileVon = b => v.teile?.[b.id] || b.teile;
   app.innerHTML = `<section class="karte"><h2>Welches Zuchtziel gilt?</h2>${e.varianten.map(x => `<label class="wahl"><input type="radio" name="va" value="${h(x.id)}" ${x.id === v.id ? "checked" : ""}><span><b>${h(x.name)}</b><small class="leise">${h(x.text)}</small></span></label>`).join("")}</section>
-    <form id="gf"><section class="karte"><h2>Gewichte in Prozent</h2><p class="fein leise">${fest ? "Änderst du etwas, entsteht daraus dein eigenes Zuchtziel. Die Vorgabe bleibt erhalten." : "Dein eigenes Zuchtziel."}</p>${BEREICHE.map((n, i) => `<h3 style="margin:1rem 0 .2rem">${h(n)}: <span data-su="${i}"></span> %</h3>${e.bloecke.filter(b => b.bereich === i).map(b => `<div class="zeile"><label for="g_${b.id}">${h(b.name)}</label><input id="g_${b.id}" data-g="${b.id}" data-i="${i}" inputmode="decimal" value="${String(v.gewichte[b.id]).replace(".", ",")}"></div><details class="unter"><summary>Untermerkmale: <span data-ts="${b.id}"></span> %</summary>${Object.entries(b.teile).map(([m, x]) => `<div class="zeile"><label for="t_${b.id}_${m}">${h(MERKMALE[m].name)}</label><input id="t_${b.id}_${m}" data-t="${b.id},${m}" inputmode="decimal" value="${String(x).replace(".", ",")}"></div>`).join("")}</details>`).join("")}`).join("")}</section>
+    <form id="gf"><section class="karte"><h2>Gewichte in Prozent</h2><p class="fein leise">${fest ? "Änderst du etwas, entsteht daraus dein eigenes Zuchtziel. Die Vorgabe bleibt erhalten." : "Dein eigenes Zuchtziel."}</p>${BEREICHE.map((n, i) => `<h3 style="margin:1rem 0 .2rem">${h(n)}: <span data-su="${i}"></span> %</h3>${e.bloecke.filter(b => b.bereich === i).map(b => `<div class="zeile"><label for="g_${b.id}">${h(b.name)}</label><input id="g_${b.id}" data-g="${b.id}" data-i="${i}" inputmode="decimal" value="${String(v.gewichte[b.id]).replace(".", ",")}"></div><details class="unter"><summary>Untermerkmale: <span data-ts="${b.id}"></span> %</summary>${Object.entries(teileVon(b)).map(([m, x]) => `<div class="zeile"><label for="t_${b.id}_${m}">${h(MERKMALE[m].name)}</label><input id="t_${b.id}_${m}" data-t="${b.id},${m}" inputmode="decimal" value="${String(x).replace(".", ",")}"></div>`).join("")}</details>`).join("")}`).join("")}</section>
     ${fest ? "" : '<button type="button" class="weg breit" id="vl" style="margin-bottom:.9rem">Dieses Zuchtziel löschen</button>'}<button type="button" class="zweit breit" id="std" style="margin-bottom:.9rem">Auf Vorgaben zurücksetzen</button><div class="fest"><b>Summe <span id="ges"></span> %</b><button>Speichern</button></div></form>`;
   const w = () => Object.fromEntries($$("[data-g]").map(x => [x.dataset.g, alsZahl(x.value) ?? 0])), su = () => { const g = w(); let s = 0; for (const i of [0, 1, 2]) { const t = $$(`[data-i="${i}"]`).reduce((a, x) => a + g[x.dataset.g], 0); s += t; $(`[data-su="${i}"]`).textContent = zahl(t) } for (const b of e.bloecke) { const t = $$(`[data-t^="${b.id},"]`).reduce((a, x) => a + (alsZahl(x.value) ?? 0), 0), o = $(`[data-ts="${b.id}"]`); o.textContent = zahl(t); o.className = Math.abs(t - 100) < .011 ? "" : "rot" } $("#ges").textContent = zahl(s); $("#ges").className = Math.abs(s - 100) < .011 ? "" : "rot" };
   $("#gf").oninput = su; su();
   $$("[name=va]").forEach(x => x.onchange = tun(async () => { await einstSpeichern({...structuredClone(A.einst), variante: x.value}); melde("Gilt ab jetzt für alle Vorschläge"); nochmal() }));
   $("#gf").onsubmit = tun(async () => {
     const n = structuredClone(A.einst), g = w();
-    for (const x of $$("[data-t]")) if (beruehrt(x)) { const [b, m] = x.dataset.t.split(","); n.bloecke.find(y => y.id === b).teile[m] = alsZahl(x.value) ?? 0 }
-    if (Object.keys(g).every(k => g[k] === v.gewichte[k])) { if (ab.gleich(n.bloecke, A.einst.bloecke)) return melde("Keine Änderung") }
-    else if (!fest) n.varianten.find(x => x.id === v.id).gewichte = g;
-    else { let i = 1; while (n.varianten.some(x => x.id === "eigene" + i)) i++; n.varianten.push({id: "eigene" + i, name: "Eigenes Zuchtziel", text: `Geändert auf Grundlage von „${v.name}“.`, gewichte: g}); n.variante = "eigene" + i; pruefen(structuredClone(n)); const name = await eingabe("Eigenes Zuchtziel", "Wie soll dein Zuchtziel heißen?", i > 1 ? `Eigenes Zuchtziel ${i}` : "Eigenes Zuchtziel", "Speichern"); if (!name) return; n.varianten.at(-1).name = name }
+    const teile = v.teile && structuredClone(v.teile);         // dieses Zuchtziel hat eigene Untermerkmale, die gemeinsamen bleiben unberührt
+    for (const x of $$("[data-t]")) if (beruehrt(x)) { const [b, m] = x.dataset.t.split(","), q = n.bloecke.find(y => y.id === b); (teile ? teile[b] ??= structuredClone(q.teile) : q.teile)[m] = alsZahl(x.value) ?? 0 }
+    if (Object.keys(g).every(k => g[k] === v.gewichte[k]) && ab.gleich(teile, v.teile)) { if (ab.gleich(n.bloecke, A.einst.bloecke)) return melde("Keine Änderung") }
+    else if (!fest) Object.assign(n.varianten.find(x => x.id === v.id), {gewichte: g}, teile && {teile});
+    else { let i = 1; while (n.varianten.some(x => x.id === "eigene" + i)) i++; n.varianten.push({id: "eigene" + i, name: "Eigenes Zuchtziel", text: `Geändert auf Grundlage von „${v.name}“.`, gewichte: g, ...(teile && {teile}), ...(v.skalen && {skalen: structuredClone(v.skalen)})}); n.variante = "eigene" + i; pruefen(structuredClone(n)); const name = await eingabe("Eigenes Zuchtziel", "Wie soll dein Zuchtziel heißen?", i > 1 ? `Eigenes Zuchtziel ${i}` : "Eigenes Zuchtziel", "Speichern"); if (!name) return; n.varianten.at(-1).name = name }
     await einstSpeichern(n); melde("Zuchtziel gespeichert"); nochmal();
   });
   $("#std").onclick = tun(async () => { if (!await frage("Zurücksetzen?", "Alle vorgegebenen Zuchtziele und Untermerkmale gehen auf die Vorgaben zurück, es gilt das Betriebszuchtziel. Deine eigenen Zuchtziele bleiben gespeichert.", "Zurücksetzen")) return; const s = standard(), n = structuredClone(A.einst); n.bloecke = s.bloecke; n.varianten = [...s.varianten, ...n.varianten.filter(x => !s.varianten.some(y => y.id === x.id))]; n.variante = s.variante; await einstSpeichern(n); melde("Vorgaben gelten wieder"); nochmal() });
@@ -594,7 +595,7 @@ function durchschnitt() {
 const komma = x => x == null ? "" : String(x).replace(".", ",");
 const mitZiel = m => MERKMALE[m].art === "rel" || m in STANDARD.skalen;
 function zieltext(m) {
-  const s = A.einst.skalen[m], z = rechner().ziel(m);
+  const s = rechner().e.skalen[m], z = rechner().ziel(m);
   if (!mitZiel(m)) return "";
   if (z.art === "offen") return "ohne Zielrichtung";
   if (z.art === "opt") return `Optimum ${zahl(z.opt, 2)}, Zielbereich ${zahl(z.opt - z.breite / 2, 1)} bis ${zahl(z.opt + z.breite / 2, 1)}`;
@@ -618,17 +619,17 @@ function merkmale() {
   };
 }
 function merkmalBlatt(m) {
-  const g = A.einst.grenzen[m] || {}, s = A.einst.skalen[m], vor = STANDARD.skalen[m], hoch = {mittel: 100, sd: 12, ...(vor?.art === "hoch" ? vor : {}), ...(s?.art === "hoch" ? s : {})}, opt = {opt: 100, breite: 16, ...(vor?.art === "opt" ? vor : {}), ...(s?.art === "opt" ? s : {})};
+  const g = A.einst.grenzen[m] || {}, s = rechner().e.skalen[m], std = STANDARD.skalen[m], vor = rechner().variante.skalen?.[m] || std, unver = ab.gleich(A.einst.skalen[m], std), hoch = {mittel: 100, sd: 12, ...(vor?.art === "hoch" ? vor : {}), ...(s?.art === "hoch" ? s : {})}, opt = {opt: 100, breite: 16, ...(vor?.art === "opt" ? vor : {}), ...(s?.art === "opt" ? s : {})};
   const f = (k, n, w) => `<div class="zeile"><label for="m_${k}">${n}</label><input id="m_${k}" inputmode="${m.endsWith("PR") || ["MKG", "FKG", "EKG"].includes(m) ? "text" : "decimal"}" value="${komma(w)}"></div>`;
   const d = blatt(MERKMALE[m].name, `<form id="mf">${mitZiel(m) ? `<label class="f">Was ist das Ziel?<select id="m_art"><option value="">Vorgabe: ${h(vor ? vor.art === "opt" ? `Optimum ${zahl(vor.opt, 2)}` : "je höher, desto besser" : "je höher, desto besser")}</option><option value="hoch">Je höher, desto besser</option><option value="opt">Ein bestimmter Wert ist am besten</option></select></label>
     <div data-a="hoch">${f("mittel", "Mittel", hoch.mittel)}${f("sd", "Streuung", hoch.sd)}${f("schwelle", "Problemschwelle (leer = keine)", hoch.schwelle)}</div><div data-a="opt">${f("opt", "Zielwert (Optimum)", opt.opt)}${f("breite", "Breite des Zielbereichs", opt.breite)}<p class="fein leise">Breite 14 heißt: 7 Punkte darüber und darunter gelten noch als gut.</p></div>` : ""}
     <h3 style="margin:1rem 0 .2rem">Ausschlussgrenze für Bullen</h3><p class="fein leise">Bullen außerhalb werden nie vorgeschlagen. Leer heißt: keine Grenze.</p>${f("min", "Mindestens", g.min)}${f("max", "Höchstens", g.max)}<button class="breit" style="margin-top:.9rem">Speichern</button></form>`);
   const art = $("#m_art", d), mal = () => $$("[data-a]", d).forEach(x => x.hidden = x.dataset.a !== art.value);
-  if (art) { art.value = !s || ab.gleich(s, vor) ? "" : s.art; art.onchange = mal; mal() }
+  if (art) { art.value = unver ? "" : s.art; art.onchange = mal; mal() }
   $("#mf", d).onsubmit = tun(async () => {
     const n = structuredClone(A.einst), w = (k, muss) => { const x = alsZahl($("#m_" + k, d).value); if (Number.isNaN(x) || muss && x === null) throw new Error("Bitte gültige Zahlen eingeben"); return x };
     if (art) {
-      if (art.value === "") { if (vor) n.skalen[m] = structuredClone(vor); else delete n.skalen[m] }
+      if (art.value === "") { if (std) n.skalen[m] = structuredClone(std); else delete n.skalen[m] }
       else if (art.value === "hoch") { const t = w("schwelle"); n.skalen[m] = {art: "hoch", mittel: w("mittel", 1), sd: w("sd", 1), ...(t === null ? {} : {schwelle: t})} }
       else n.skalen[m] = {art: "opt", opt: w("opt", 1), breite: w("breite", 1)};
     }

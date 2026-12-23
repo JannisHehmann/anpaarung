@@ -146,7 +146,9 @@ export function pruefen(e) {
   }
   const k = e.varianten.map(v => v.id);
   if (new Set(k).size !== k.length || !k.includes(e.variante)) nein("Das gewählte Zuchtziel gibt es nicht");
-  for (const b of e.bloecke) if (Object.keys(b.teile).some(m => !NUMERISCH.includes(m)) || !Object.values(b.teile).every(x => zahl(x)) || Math.abs(summe(Object.values(b.teile)) - 100) > 0.01) nein(`Die Untermerkmale von „${b.name}“ müssen zusammen 100 % ergeben`);
+  if (e.varianten.some(v => Object.keys(v.teile || {}).some(i => !ids.includes(i)))) nein(FALSCH);
+  const je = e.varianten.flatMap(v => Object.entries(v.teile || {}).map(([i, teile]) => ({name: e.bloecke.find(b => b.id === i).name, teile})));
+  for (const b of [...e.bloecke, ...je]) if (Object.keys(b.teile).some(m => !NUMERISCH.includes(m)) || !Object.values(b.teile).every(x => zahl(x)) || Math.abs(summe(Object.values(b.teile)) - 100) > 0.01) nein(`Die Untermerkmale von „${b.name}“ müssen zusammen 100 % ergeben`);
   for (const teil of ["regeln", "wirtschaft", "selektion", "gesext", "herde"]) for (const [k, x] of Object.entries(STANDARD[teil])) {
     const w = e[teil][k];
     if (istZahl(x) ? !zahl(w) : Array.isArray(x) ? !Array.isArray(w) : typeof w !== typeof x) nein("Bitte alle Felder mit Zahlen ab 0 ausfüllen");
@@ -154,7 +156,7 @@ export function pruefen(e) {
   if (e.selektion.anteil > 100 || e.gesext.anteil > 100 || e.regeln.bulle_max_anteil > 100 || e.regeln.traeger_grenze > 100
     || ["erfolg_rind", "erfolg_kuh", "gesext_faktor", "weiblich_gesext", "weiblich_konv", "genutzt", "remontierung", "verluste"].some(k => e.wirtschaft[k] > 100)) nein("Prozentangaben dürfen höchstens 100 betragen");
   if (e.regeln.bulle_max_anteil <= 0) nein("Der Höchstanteil je Bulle muss größer als 0 sein");
-  for (const [m, s] of Object.entries(e.skalen)) if (!MERKMALE[m] || !((s.art === "hoch" ? s.sd : s.breite) > 0)) nein(`Skala für ${m} ist ungültig`);
+  for (const [m, s] of [e, ...e.varianten].flatMap(x => Object.entries(x.skalen || {}))) if (!MERKMALE[m] || !((s.art === "hoch" ? s.sd : s.breite) > 0)) nein(`Skala für ${m} ist ungültig`);
   for (const [m, g] of Object.entries(e.grenzen)) {
     if (!NUMERISCH.includes(m) || Object.keys(g).some(x => x !== "min" && x !== "max") || !Object.values(g).every(Number.isFinite)) nein(`Grenze für ${MERKMALE[m]?.name || m} ist ungültig`);
     if ("min" in g && "max" in g && g.min > g.max) nein(`${MERKMALE[m].name}: Die Untergrenze liegt über der Obergrenze`);
@@ -178,7 +180,18 @@ export function ergaenzen(g) {
   }
   for (const k of ["varianten", "variante", "bloecke", "grenzen"]) e[k] = structuredClone(g[k] ?? e[k]);
   for (const k of ["skalen", "regeln", "bullen", "selektion", "gesext", "wirtschaft", "herde"]) for (const [x, w] of Object.entries(g[k] || {})) if (k === "skalen" || x in e[k]) e[k][x] = structuredClone(w);
+  // neu hinzugekommene Vorgaben auch bei gespeicherten Einstellungen anbieten, in der vorgesehenen Reihenfolge
+  const std = standard().varianten;
+  e.varianten = [...std.map(v => e.varianten.find(x => x.id === v.id) || v), ...e.varianten.filter(x => !std.some(v => v.id === x.id))];
   return e;
+}
+const selbe = (a, b) => a === b || !!a && !!b && ["art", "mittel", "sd", "schwelle", "opt", "breite"].every(k => a[k] === b[k]);
+/** Einstellungen, mit denen gerechnet wird: Ein Zuchtziel kann eigene Untermerkmale und Zielwerte mitbringen. Vom Benutzer geänderte Zielwerte gehen vor. */
+export function wirksam(e) {
+  const v = e.varianten.find(v => v.id === e.variante);
+  if (!v.teile && !v.skalen) return e;
+  const eigene = Object.entries(v.skalen || {}).filter(([m]) => selbe(e.skalen[m], STANDARD.skalen[m]));
+  return {...e, skalen: {...e.skalen, ...Object.fromEntries(eigene)}, bloecke: e.bloecke.map(b => ({...b, teile: v.teile?.[b.id] || b.teile}))};
 }
 
 // ----- Bewertung -----
@@ -191,6 +204,7 @@ export function unter(x, schwelle, sd) {
 
 export class Rechner {
   constructor(tiere, einst, heute = heuteText()) {
+    einst = wirksam(einst);
     this.e = einst; this.tiere = tiere; this.heute = heute;
     const v = this.variante = einst.varianten.find(v => v.id === einst.variante);
     this.bloecke = einst.bloecke.map(b => ({...b, gewicht: v.gewichte[b.id], teilliste: Object.entries(b.teile)}));
@@ -465,7 +479,7 @@ export class Rechner {
   // ----- Diagramm Kuh, Bulle, Nachkommen -----
   ziel(m) {
     const eigen = this.e.skalen[m], vor = STANDARD.skalen[m];
-    if (OHNE_ZIEL.includes(m) && (!eigen || JSON.stringify(eigen) === JSON.stringify(vor))) return {art: "offen"};   // ein selbst gesetztes Ziel gilt
+    if (OHNE_ZIEL.includes(m) && (!eigen || selbe(eigen, vor))) return {art: "offen"};   // ein selbst gesetztes Ziel gilt
     if (m === "GROE" && !(m in this.e.skalen) && !this.bloecke.some(b => b.teile[m])) return {art: "opt", opt: RZE_OPTIMUM[m], breite: 12, herkunft: "RZE"};
     const s = {...this.skalaVon(m), herkunft: "Zuchtziel"};
     if (m in RZE_OPTIMUM && s.art === "opt" && s.opt !== RZE_OPTIMUM[m]) s.rze = RZE_OPTIMUM[m];
