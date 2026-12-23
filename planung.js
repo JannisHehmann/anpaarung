@@ -55,11 +55,15 @@ export function wirtschaft(r, t, kalbEuro, refEuro, sorte) {
 export const hatGesext = (b, bestand) => !!b.gesext || (bestand.get(b.kennung) || []).some(x => x.sperma === "gesext" && x.portionen);
 export const portionen = (bestand, k, sperma) => (bestand.get(k) || []).filter(x => !sperma || x.sperma === sperma).reduce((a, x) => a + x.portionen, 0);
 
+/** RZ€ eines durchschnittlichen Kalbes: Mittel aus Herde und verfügbaren Bullen */
+function bezug(r) {
+  const eur = r.aktive.filter(t => "RZEURO" in t.w && r.gruppe(t) === "Holstein").map(t => t.w.RZEURO), bul = r.bullen.filter(b => "RZEURO" in b.w).map(b => b.w.RZEURO);
+  return eur.length && bul.length ? (mittel(eur) + mittel(bul)) / 2 : null;
+}
 /** Welche Tiere gesext belegen? Reihenfolge allein nach dem eigenen Index. */
 export function gesext(r, ereignisse, bestand, genau = null) {
   const e = r.e.gesext, erg = [], kom = x => String(x).replace(".", ",");
-  const eur = r.aktive.filter(t => "RZEURO" in t.w && r.gruppe(t) === "Holstein").map(t => t.w.RZEURO), bul = r.bullen.filter(b => "RZEURO" in b.w).map(b => b.w.RZEURO);
-  const ref = eur.length && bul.length ? (mittel(eur) + mittel(bul)) / 2 : null;
+  const ref = bezug(r);
   for (const t of r.aktive) {
     const z = zustand(r, t, ereignisse.get(t.kennung)), grund = [], fehlt = [], ab = r.abdeckung(t.w), rind = !t.laktation, g = r.gruppe(t);
     if (g !== "Holstein") grund.push(`Rasse ${g}: kein passender Bulle`);
@@ -161,6 +165,19 @@ export function herdenplan(r, ereignisse, gesextIds, bestand) {
     return {kuh: t, bulle, punkte: b ? echt.get(b) : null, verlust, ueber: !!b && verlust > g.plan_verlust_max, rang: b ? ok.findIndex(x => x[1].kennung === b) + 1 : null, top: ok.slice(0, 3).map(x => x[1]),
       sperma: sex && hat ? "gesext" : "konventionell", gesext_gewuenscht: sex && !hat, zustand: zustand(r, t, ereignisse.get(t.kennung))};
   })};
+}
+
+/** Nennt je Tier den Bullen aus dem Herdenplan statt des genetisch besten, sonst stünde bei fast allen derselbe.
+    im: Map(kennung → Planzeile). Hat der Bulle im Plan kein gesextes Sperma, bleibt der beste mit gesextem Sperma stehen. */
+export function gesextImPlan(r, tiere, im, bestand) {
+  const ref = bezug(r);
+  return tiere.map(x => {
+    const z = im.get(x.kennung), b = z?.bulle, t = z?.kuh;
+    if (!x.bulle || !b || !hatGesext(b, bestand)) return x;
+    const kalb = "RZEURO" in t.w && "RZEURO" in b.w ? (t.w.RZEURO + b.w.RZEURO) / 2 : null;
+    return {...x, bulle: {kennung: b.kennung, name: b.name || b.kennung, rang: z.rang, punkte: rund(z.punkte, 1), abstand: rund(z.verlust, 1), portionen: portionen(bestand, b.kennung, "gesext"), plan: true},
+      euro: {...x.euro, gesext: wirtschaft(r, t, kalb, ref, "gesext"), konventionell: wirtschaft(r, t, kalb, ref, "konv")}};
+  });
 }
 
 /** Bedarf aus dem Herdenplan gegen den eigenen Vorrat */
