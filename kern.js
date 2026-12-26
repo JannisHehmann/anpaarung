@@ -180,6 +180,8 @@ export function ergaenzen(g) {
   }
   for (const k of ["varianten", "variante", "bloecke", "grenzen"]) e[k] = structuredClone(g[k] ?? e[k]);
   for (const k of ["skalen", "regeln", "bullen", "selektion", "gesext", "wirtschaft", "herde"]) for (const [x, w] of Object.entries(g[k] || {})) if (k === "skalen" || x in e[k]) e[k][x] = structuredClone(w);
+  // die Vorgabe war früher 70 %; wer danach selbst 70 einstellt, behält es
+  if (!("stand" in g) && e.regeln.abdeckung_min === 70) e.regeln.abdeckung_min = 60;
   // neu hinzugekommene Vorgaben auch bei gespeicherten Einstellungen anbieten, in der vorgesehenen Reihenfolge
   const std = standard().varianten;
   e.varianten = [...std.map(v => e.varianten.find(x => x.id === v.id) || v), ...e.varianten.filter(x => !std.some(v => v.id === x.id))];
@@ -319,7 +321,7 @@ export class Rechner {
     }
     for (const d of DEFEKTE) if (w[d] === "betroffen") aus.push(`Bulle ist von ${MERKMALE[d].name} betroffen`);
     const ab = this.abdeckung(w);
-    if (ab < r.abdeckung_min) aus.push(`Nur ${rund(ab)} % der Zuchtzielmerkmale des Bullen bekannt`);
+    if (ab < r.abdeckung_min - 1e-6) aus.push(`Nur ${rund(ab)} % der Zuchtzielmerkmale des Bullen bekannt`);
     return aus;
   }
   /** [Wahrscheinlichkeit, dass das Tier Träger ist; durch Test des Tieres oder der Eltern belegt?] */
