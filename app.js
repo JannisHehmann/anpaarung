@@ -106,6 +106,8 @@ const bname = b => b.name || b.kennung;
 const zname = nameMitZeichen;
 const lak = t => t.laktation ? t.laktation + ". Laktation" : "Rind";
 const liefert = k => (A.angebote.get(k) || []).filter(x => x.status !== "nicht lieferbar");
+// ohne genug Zuchtwerte bestünde der Index nur aus Durchschnittswerten
+const zindex = (r, b) => r.abdeckung(b.w) < 50 ? null : r.index(b.w);
 const station = b => liefert(b.kennung).map(x => x.anbieter).join(", ") || b.anbieter || "Anbieter unbekannt";
 const vorratText = k => ["konventionell", "gesext"].map(s => [pl.portionen(A.bestand, k, s), sorten[s]]).filter(x => x[0]).map(x => x.join(" ")).join(", ");
 const vorratMarke = k => { const t = vorratText(k); return t ? mk("gut", "kanne", "Vorhanden: " + t) : kanneLeer() ? "" : mk("mittel", "korb", "Nicht vorhanden") };
@@ -374,7 +376,7 @@ function festhalten(t, b) {
 }
 function bulleWaehlen(titel, fn) {
   const d = blatt(titel, `<div class="such" style="position:static;margin:0;padding:0;background:none">${suchfeld("", "Name oder HB-Nummer")}</div><div class="liste" id="bl" style="margin-top:.7rem"></div>`), r = rechner(), nutz = new Set(r.bullen);
-  const l = r.alleBullen.map(b => ({b, da: vorratText(b.kennung), ix: nutz.has(b) ? 1 : 0, w: r.index(b.w)}));
+  const l = r.alleBullen.map(b => ({b, da: vorratText(b.kennung), ix: nutz.has(b) ? 1 : 0, w: zindex(r, b)}));
   const mal = () => {
     const q = $("#q", d).value, x = l.map(y => [trifft(y.b, q), y]).filter(y => y[0]).sort((a, b) => b[0] - a[0] || !!b[1].da - !!a[1].da || b[1].ix - a[1].ix || b[1].w - a[1].w).slice(0, 25);
     $("#bl").innerHTML = x.map(([, {b, da, w}]) => `<button type="button" class="${ton(b)}" data-w="${h(b.kennung)}"><span class="mi"><b>${zname(b)}</b><small>${b.hbnr ? "HB " + h(b.hbnr) + " · " : ""}${h(station(b))}${da ? " · Vorhanden: " + da : ""}</small></span><span class="wert">${zahl(w, 1, 1)}</span></button>`).join("") || '<p class="laedt">Kein Bulle gefunden.</p>';
@@ -386,11 +388,11 @@ function bulleWaehlen(titel, fn) {
 // ----- Bullen -----
 function bullen() {
   kopf("Bullen");
-  const z = S.bullen, r = rechner(), nutz = new Set(r.bullen), l = merk("bix", () => r.alleBullen.map(b => [r.index(b.w), b]).sort((a, b) => b[0] - a[0]));
+  const z = S.bullen, r = rechner(), nutz = new Set(r.bullen), l = merk("bix", () => r.alleBullen.map(b => [zindex(r, b), b]).sort((a, b) => (b[0] ?? -1) - (a[0] ?? -1)));
   const F = {lieferbar: b => nutz.has(b), da: b => vorratText(b.kennung), gesext: b => nutz.has(b) && pl.hatGesext(b, A.bestand), alle: () => 1};
   suchliste(z, "Name oder HB-Nummer", [["lieferbar", "Einsetzbar"], ["da", "In der Kanne"], ["gesext", "Gesext"], ["alle", "Alle"]], "", () => {
     const x = l.filter(y => F[z.f](y[1])).map(y => [trifft(y[1], z.q) || (z.q.length > 2 && station(y[1]).toLowerCase().includes(z.q.toLowerCase()) ? 1 : 0), ...y]).filter(y => y[0]);
-    if (z.q) x.sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+    if (z.q) x.sort((a, b) => b[0] - a[0] || (b[1] ?? -1) - (a[1] ?? -1));
     return `<p class="fein leise" style="margin:.2rem .2rem .5rem">${x.length} Bullen, sortiert nach deinem Zuchtziel${x.length > 150 ? ". Gezeigt sind die ersten 150, nutze die Suche." : ""}</p>${x.length ? `<div class="liste breitliste">${x.slice(0, 150).map(([, ix, b]) => { const da = vorratText(b.kennung); return `<a class="${ton(b)}" href="#/bulle/${b.kennung}"><span class="mi"><b>${zname(b)}</b><small>${b.hbnr ? "HB " + h(b.hbnr) + " · " : ""}${h(station(b))}</small>${da ? mk("gut", "kanne", da) : ""}${r.fest.get(b.kennung).length ? " " + mk("schwach", "", "ausgeschlossen") : ""}${b.verfuegbar ? "" : " " + mk("", "", "abgewählt")}</span><span class="re"><span class="wert">${zahl(ix, 1, 1)}</span><small class="leise">RZ€ ${zahl(b.w.RZEURO, 0)}</small></span></a>` }).join("")}</div>` : '<p class="laedt">Kein Bulle gefunden.</p>'}`;
   });
 }
@@ -399,7 +401,7 @@ function bulle(k) {
   if (!b || b.art !== "bulle") { kopf("Nicht gefunden", "bullen"); app.innerHTML = hinweis("Dieser Bulle ist nicht gespeichert."); return }
   kopf(bname(b), "bullen");
   const r = rechner(), aus = r.fest.get(k), an = A.angebote.get(k) || [], W = ["RZG", "RZEURO", "RZM", "RZN", "RZS", "RZR", "RZE", "RZD", "FKG", "EKG"].filter(m => m in b.w);
-  app.innerHTML = `<section class="karte steck${ton(b)}"><div class="reihe zw"><span class="gr">${zname(b)}</span><span class="pkt" style="color:var(--navy)">${zahl(r.index(b.w), 1, 1)}</span></div><div class="leise">${h([b.hbnr && "HB " + b.hbnr, k, b.rasse].filter(Boolean).join(" · "))}</div><div class="marken">${zuchtMarken(b)}${vorratMarke(k)}${sexMarke(b)}${b.status === "lieferbar" || !b.status ? mk("gut", "gut", "lieferbar") : mk("mittel", "info", b.status === "aktiv" ? "aktiv, Lieferung nicht bestätigt" : b.status === "unbekannt" ? "Lieferbarkeit unbekannt" : b.status)}</div>
+  app.innerHTML = `<section class="karte steck${ton(b)}"><div class="reihe zw"><span class="gr">${zname(b)}</span><span class="pkt" style="color:var(--navy)">${zahl(zindex(r, b), 1, 1)}</span></div><div class="leise">${h([b.hbnr && "HB " + b.hbnr, k, b.rasse].filter(Boolean).join(" · "))}</div><div class="marken">${zuchtMarken(b)}${vorratMarke(k)}${sexMarke(b)}${b.status === "lieferbar" || !b.status ? mk("gut", "gut", "lieferbar") : mk("mittel", "info", b.status === "aktiv" ? "aktiv, Lieferung nicht bestätigt" : b.status === "unbekannt" ? "Lieferbarkeit unbekannt" : b.status)}</div>
     <dl>${fakt("Vater", h(b.vater || "unbekannt"))}${fakt("Muttervater", h(b.muttervater || "unbekannt"))}${fakt("Sicherheit RZG", b.si ? zahl(b.si, 0) + " %" : "nicht angegeben")}${fakt("Zuchtwerte", tag(b.st))}</dl>${aus.length ? hinweis("Wird nicht vorgeschlagen: " + h(aus.join("; "))) : ""}</section>
     <section class="karte"><div class="kz">${W.map(m => `<div><b>${mwert(m, b.w[m])}</b><span>${h(MERKMALE[m].name.replace(/ \(.*/, ""))}</span></div>`).join("")}</div>${wertliste(b)}${defektliste(r, b)}</section>
     <section class="karte"><h2>Angebote</h2>${an.length ? `<table class="tab">${an.map(x => `<tr><td><b>${h(x.anbieter)}</b><br><small class="leise">${h(x.status || "lieferbar")}${x.gesext ? ", auch gesext" : ""}</small><td class="zahl">${x.preis != null ? zahl(x.preis, 2, 2) + " €" : ""}${x.preis_gesext != null ? `<br><small>gesext ${zahl(x.preis_gesext, 2, 2)} €</small>` : ""}</tr>`).join("")}</table>` : `<p class="leise">Kein Angebot einer Station bekannt. ${b.anbieter ? "Eigentümer: " + h(b.anbieter) : ""}</p>`}
