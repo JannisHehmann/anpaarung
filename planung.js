@@ -57,7 +57,7 @@ export const portionen = (bestand, k, sperma) => (bestand.get(k) || []).filter(x
 
 /** RZ€ eines durchschnittlichen Kalbes: Mittel aus Herde und verfügbaren Bullen */
 function bezug(r) {
-  const eur = r.aktive.filter(t => "RZEURO" in t.w && r.gruppe(t) === "Holstein").map(t => t.w.RZEURO), bul = r.bullen.filter(b => "RZEURO" in b.w).map(b => b.w.RZEURO);
+  const eur = r.aktive.filter(t => "RZEURO" in t.w && r.gruppe(t) === "Holstein").map(t => t.w.RZEURO), bul = r.basis.filter(b => "RZEURO" in b.w).map(b => b.w.RZEURO);
   return eur.length && bul.length ? (mittel(eur) + mittel(bul)) / 2 : null;
 }
 /** Welche Tiere gesext belegen? Reihenfolge allein nach dem eigenen Index. */

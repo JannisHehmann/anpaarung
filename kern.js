@@ -204,6 +204,9 @@ export function unter(x, schwelle, sd) {
   return [p, (s * Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI) + (schwelle - x) * p) / sd];
 }
 
+/** Töchtergeprüft? Ab 88 % Sicherheit des RZG stecken Töchterleistungen im Zuchtwert, rein genomische Bullen erreichen höchstens 87 */
+export const geprueft = b => (b.si || 0) >= 88;
+
 export class Rechner {
   constructor(tiere, einst, heute = heuteText()) {
     einst = wirksam(einst);
@@ -214,13 +217,16 @@ export class Rechner {
     this.holstein = new Set(einst.bullen.holstein);
     const alle = [...tiere.values()];
     this.alleBullen = alle.filter(t => t.art === "bulle");
-    this.bullen = this.alleBullen.filter(t => t.verfuegbar && einst.bullen.status.includes(t.status || "lieferbar"));
+    // basis: Bezug für Durchschnittswerte. Töchtergeprüfte der Zuchtverbände kommen nur zur Auswahl hinzu, damit sie den Maßstab nicht verschieben
+    const st = einst.bullen.status;
+    this.basis = this.alleBullen.filter(t => t.verfuegbar && st.includes(t.status || "lieferbar"));
+    this.bullen = einst.bullen.geprueft ? [...this.basis, ...this.alleBullen.filter(t => t.verfuegbar && ["aktiv", "unbekannt"].includes(t.status) && !st.includes(t.status) && t.anbieter && geprueft(t))] : this.basis;
     this.aktive = alle.filter(t => t.art === "kuh" && !t.abgang);
     const hol = this.aktive.filter(t => this.gruppe(t) === "Holstein");
     // Herdenmittel als Ersatz, wenn der Kuh ein Wert fehlt; erst ab 5 Tieren belastbar
     this.ersatz = {}; this.ersatzBulle = {};
     for (const m of new Set(this.bloecke.flatMap(b => Object.keys(b.teile))))
-      for (const [ziel, menge] of [[this.ersatz, hol], [this.ersatzBulle, this.bullen.length ? this.bullen : this.alleBullen]]) {
+      for (const [ziel, menge] of [[this.ersatz, hol], [this.ersatzBulle, this.basis.length ? this.basis : this.alleBullen]]) {
         const w = menge.filter(t => m in t.w).map(t => t.w[m]);
         ziel[m] = w.length >= 5 ? summe(w) / w.length : this.skalaVon(m).mittel ?? 100;
       }
