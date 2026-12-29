@@ -182,6 +182,11 @@ export function ergaenzen(g) {
   for (const k of ["skalen", "regeln", "bullen", "selektion", "gesext", "wirtschaft", "herde"]) for (const [x, w] of Object.entries(g[k] || {})) if (k === "skalen" || x in e[k]) e[k][x] = structuredClone(w);
   // die Vorgabe war früher 70 %; wer danach selbst 70 einstellt, behält es
   if (!("stand" in g) && e.regeln.abdeckung_min === 70) e.regeln.abdeckung_min = 60;
+  // bis Stand 2 galten Grenzen für den Bullen. Eigene bleiben und gelten jetzt für das Kalb, die übrigen Vorgaben kommen dazu
+  if ((g.stand ?? 1) < 3) {
+    e.grenzen = {...standard().grenzen, ...Object.fromEntries(Object.entries(e.grenzen).filter(([, x]) => Object.keys(x).length))};
+    e.regeln.unbekannt_ausschliessen = 0;
+  }
   // neu hinzugekommene Vorgaben auch bei gespeicherten Einstellungen anbieten, in der vorgesehenen Reihenfolge
   const std = standard().varianten;
   e.varianten = [...std.map(v => e.varianten.find(x => x.id === v.id) || v), ...e.varianten.filter(x => !std.some(v => v.id === x.id))];
@@ -206,6 +211,9 @@ export function unter(x, schwelle, sd) {
 
 /** Töchtergeprüft? Ab 88 % Sicherheit des RZG stecken Töchterleistungen im Zuchtwert, rein genomische Bullen erreichen höchstens 87 */
 export const geprueft = b => (b.si || 0) >= 88;
+
+/** Beginn der Ausschlussgründe, die den erwarteten Zuchtwert des Kalbes betreffen */
+const KALB = "Kalb: ", nurKalb = x => x.startsWith(KALB);
 
 export class Rechner {
   constructor(tiere, einst, heute = heuteText()) {
@@ -255,7 +263,8 @@ export class Rechner {
     }
     this.haeufig = {};
     for (const d of DEFEKTE) { const x = this.alleBullen.filter(b => d in b.w); this.haeufig[d] = (x.filter(b => b.w[d] === "Träger").length + 1) / (x.length + 20) }
-    this._p = new Map(); this._kuh = new Map(); this._rang = new Map();
+    this._p = new Map(); this._kuh = new Map(); this._rang = new Map(); this._gelockert = new Map();
+    this._grenzen = Object.entries(einst.grenzen).filter(([, g]) => Object.keys(g).length);
   }
 
   skalaVon(m) { return this.e.skalen[m] || REL }
@@ -318,13 +327,7 @@ export class Rechner {
   /** Ausschlussgründe, die nicht von der Kuh abhängen */
   _bullenregeln(b) {
     const aus = [], w = b.w, r = this.e.regeln;
-    for (const [m, g] of Object.entries(this.e.grenzen)) {
-      if (!Object.keys(g).length) continue;
-      const n = MERKMALE[m].name;
-      if (!(m in w)) { if (r.unbekannt_ausschliessen) aus.push(`Harte Grenze: ${n} ist unbekannt und daher nicht prüfbar`) }
-      else if ("min" in g && w[m] < g.min) aus.push(`Harte Grenze: ${n} ${zahlText(w[m])} unter ${zahlText(g.min)}`);
-      else if ("max" in g && w[m] > g.max) aus.push(`Harte Grenze: ${n} ${zahlText(w[m])} über ${zahlText(g.max)}`);
-    }
+    if (r.unbekannt_ausschliessen) for (const [m, g] of Object.entries(this.e.grenzen)) if (Object.keys(g).length && !(m in w)) aus.push(`${MERKMALE[m].name} ist unbekannt, die Grenze für das Kalb daher nicht prüfbar`);
     for (const d of DEFEKTE) if (w[d] === "betroffen") aus.push(`Bulle ist von ${MERKMALE[d].name} betroffen`);
     const ab = this.abdeckung(w);
     if (ab < r.abdeckung_min - 1e-6) aus.push(`Nur ${rund(ab)} % der Zuchtzielmerkmale des Bullen bekannt`);
@@ -375,6 +378,13 @@ export class Rechner {
     const f = 100 * this.baum.verwandt(kuh.kennung, b.kennung);
     punkte -= r.inzucht_abzug * f;
     if (f > r.inzucht_max) aus.push(`Inzucht ${zahlText(f)} % über Grenze ${zahlText(r.inzucht_max)} %`);
+    for (const [m, g] of this._grenzen) {
+      const ku = kd.w[m] ?? this.ersatz[m];
+      if (ku == null) continue;
+      const lo = g.min ?? -Infinity, hi = g.max ?? Infinity, bu = bw[m], x = (ku + bu) / 2;
+      if (bu == null) { if (ku < lo || ku > hi) hinweise.push(`${MERKMALE[m].name}: Kuh ${zahlText(ku)}, Bulle unbekannt, Grenze für das Kalb nicht prüfbar`) }
+      else if (x < lo - 0.05 || x > hi + 0.05) aus.push(`${KALB}${MERKMALE[m].name} ${zahlText(x)} ${x < lo ? `unter ${zahlText(lo)}` : `über ${zahlText(hi)}`} (Kuh ${zahlText(ku)}, Bulle ${zahlText(bu)})`);
+    }
     const [traeger, offen] = this._defekt.get(b.kennung);
     for (const d of [...traeger, ...kd.risiko.filter(x => offen.has(x))]) {
       const pk = kd.defekte[d][0], n = MERKMALE[d].name;
@@ -419,7 +429,13 @@ export class Rechner {
 
   /** Einzelne Anpaarung mit Begründung. Vergleichsmaßstab ist der durchschnittliche verfügbare Bulle. */
   anpaarung(kuh, bulle) {
-    const kd = this.kuhdaten(kuh), [punkte, f, ausschluss, hinweise] = this._paar(kuh, kd, bulle), bw = bulle.w, ez = this.ersatzBulle, teile = {};
+    const kd = this.kuhdaten(kuh);
+    let [punkte, f, ausschluss, hinweise] = this._paar(kuh, kd, bulle);
+    if (ausschluss.length && ausschluss.every(nurKalb)) {
+      this.rangliste(kuh);
+      if (this._gelockert.get(kuh.kennung) === ausschluss.length) { hinweise = [...ausschluss.map(x => "Kein Bulle hält bei dieser Kuh alle Grenzen ein. " + x), ...hinweise]; ausschluss = [] }
+    }
+    const bw = bulle.w, ez = this.ersatzBulle, teile = {};
     for (const [block, m, g, da] of this._eff.get(bulle.kennung)) {
       const x = da ? bw[m] : ez[m];
       (teile[block] ??= []).push([m, g, this._u(kd, block, m, x), this._u(kd, block, m, ez[m]), da]);
@@ -468,8 +484,16 @@ export class Rechner {
     const k = kuh.kennung;
     if (!this._rang.has(k)) {
       const kd = this.kuhdaten(kuh);
-      this._rang.set(k, this.passend(kuh).map(b => { const [p, , aus] = this._paar(kuh, kd, b); return [p, b, aus] })
-        .sort((x, y) => y[0] - x[0] || (x[1].kennung < y[1].kennung ? -1 : 1)));
+      let l = this.passend(kuh).map(b => { const [p, , aus] = this._paar(kuh, kd, b); return [p, b, aus] })
+        .sort((x, y) => y[0] - x[0] || (x[1].kennung < y[1].kennung ? -1 : 1));
+      // Hält kein Bulle alle Grenzen für das Kalb ein, bleiben die mit den wenigsten Verstößen in der Wahl
+      const nah = l.every(x => x[2].length) ? l.filter(x => x[2].every(nurKalb)) : [];
+      if (nah.length) {
+        const n = Math.min(...nah.map(x => x[2].length));
+        this._gelockert.set(k, n);
+        l = l.map(([p, b, a]) => [p, b, a.length === n && a.every(nurKalb) ? [] : a]);
+      }
+      this._rang.set(k, l);
     }
     return this._rang.get(k);
   }
