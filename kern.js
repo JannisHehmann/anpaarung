@@ -149,7 +149,7 @@ export function pruefen(e) {
   if (e.varianten.some(v => Object.keys(v.teile || {}).some(i => !ids.includes(i)))) nein(FALSCH);
   const je = e.varianten.flatMap(v => Object.entries(v.teile || {}).map(([i, teile]) => ({name: e.bloecke.find(b => b.id === i).name, teile})));
   for (const b of [...e.bloecke, ...je]) if (Object.keys(b.teile).some(m => !NUMERISCH.includes(m)) || !Object.values(b.teile).every(x => zahl(x)) || Math.abs(summe(Object.values(b.teile)) - 100) > 0.01) nein(`Die Untermerkmale von „${b.name}“ müssen zusammen 100 % ergeben`);
-  for (const teil of ["regeln", "wirtschaft", "selektion", "gesext", "herde"]) for (const [k, x] of Object.entries(STANDARD[teil])) {
+  for (const teil of ["regeln", "wirtschaft", "selektion", "gesext", "herde", "einteilung"]) for (const [k, x] of Object.entries(STANDARD[teil])) {
     const w = e[teil][k];
     if (istZahl(x) ? !zahl(w) : Array.isArray(x) ? !Array.isArray(w) : typeof w !== typeof x) nein("Bitte alle Felder mit Zahlen ab 0 ausfüllen");
   }
@@ -179,7 +179,7 @@ export function ergaenzen(g) {
     return e;
   }
   for (const k of ["varianten", "variante", "bloecke", "grenzen"]) e[k] = structuredClone(g[k] ?? e[k]);
-  for (const k of ["skalen", "regeln", "bullen", "selektion", "gesext", "wirtschaft", "herde"]) for (const [x, w] of Object.entries(g[k] || {})) if (k === "skalen" || x in e[k]) e[k][x] = structuredClone(w);
+  for (const k of ["skalen", "regeln", "bullen", "selektion", "gesext", "wirtschaft", "herde", "einteilung"]) for (const [x, w] of Object.entries(g[k] || {})) if (k === "skalen" || x in e[k]) e[k][x] = structuredClone(w);
   // die Vorgabe war früher 70 %; wer danach selbst 70 einstellt, behält es
   if (!("stand" in g) && e.regeln.abdeckung_min === 70) e.regeln.abdeckung_min = 60;
   // bis Stand 2 galten Grenzen für den Bullen. Eigene bleiben und gelten jetzt für das Kalb, die übrigen Vorgaben kommen dazu

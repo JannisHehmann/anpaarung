@@ -117,6 +117,19 @@ export function profilpunkte(g) {
 }
 export const kurzname = m => KLARNAME[m] || MERKMALE[m].name.replace(/ \(.*/, "");
 
+// ----- Verlauf der Milchkontrollen -----
+/** p: [{d, y, soll, neu}] nach Datum; neu trennt die Laktationen. grenze: waagerechte Linie. log: Zellzahlen über Größenordnungen */
+export function verlauf(p, {titel, einheit, grenze = null, log = false, soll = false, n = 0}) {
+  if (!p.length) return "";
+  const B = 340, H = 132, L = 34, R = 8, O = 10, U = 20, f = log ? y => Math.log(Math.max(y, 5)) : y => y, t = d => Date.parse(d), a = t(p[0].d), e = Math.max(t(p.at(-1).d), a + 864e5);
+  const w = p.flatMap(z => [z.y, soll ? z.soll : null]).concat(grenze).filter(x => x != null), striche = log ? [10, 50, 200, 1000, 5000].filter(x => x <= Math.max(1000, ...w)) : (() => { const lo = Math.floor(Math.min(...w) / 10) * 10, hi = Math.max(lo + 10, Math.ceil(Math.max(...w) / 10) * 10), l = []; for (let i = lo; i <= hi; i += 10) l.push(i); return l })();
+  const lo = f(log ? 8 : striche[0]), hi = f(Math.max(striche.at(-1), ...w)), X = d => L + (t(d) - a) / (e - a) * (B - L - R - 6) + 3, Y = y => O + (hi - f(y)) / (hi - lo) * (H - O - U);
+  const linie = k => p.map((z, i) => z[k] == null ? "" : `${!i || z.neu || p[i - 1][k] == null ? "M" : "L"}${X(z.d).toFixed(1)} ${Y(z[k]).toFixed(1)}`).join("");
+  const z = p.at(-1), jahre = [...new Set(p.map(x => x.d.slice(0, 4)))].slice(1).filter(j => t(j + "-01-01") > a);
+  return `<figure class="vl"><figcaption><b>${h(titel)}</b> <span class="leise">zuletzt ${zahl(z.y, n)} ${h(einheit)}</span></figcaption><svg viewBox="0 0 ${B} ${H}" role="img" aria-label="${h(titel)}: ${p.length} Prüfungen, zuletzt ${zahl(z.y, n)} ${h(einheit)}">
+    ${striche.map(s => `<path class="g" d="M${L} ${Y(s).toFixed(1)}H${B - R}"/><text x="${L - 5}" y="${(Y(s) + 3.5).toFixed(1)}" text-anchor="end">${zahl(s, 0)}</text>`).join("")}${jahre.map(j => `<text x="${X(j + "-01-01").toFixed(1)}" y="${H - 5}" text-anchor="middle">${j}</text><path class="g" d="M${X(j + "-01-01").toFixed(1)} ${O}V${H - U}"/>`).join("")}
+    ${grenze != null ? `<path class="gr" d="M${L} ${Y(grenze).toFixed(1)}H${B - R}"/>` : ""}${soll ? `<path class="so" d="${linie("soll")}"/>` : ""}<path class="li" d="${linie("y")}"/>${p.map(z => `<circle class="${grenze != null && z.y > grenze ? "ho" : ""}" cx="${X(z.d).toFixed(1)}" cy="${Y(z.y).toFixed(1)}" r="3.6"><title>${tag(z.d)}: ${zahl(z.y, n)} ${h(einheit)}</title></circle>`).join("")}</svg></figure>`;
+}
 // ----- Diagramm: Kuh, Bulle und erwarteter Durchschnitt der Nachkommen. Jede Zeile wählt ihren Ausschnitt selbst -----
 /** sichtbarer Bereich in der Einheit des Merkmals: immer mit dem Mittel, mindestens 20 Punkte breit (90 bis 110), Ränder glatt */
 export function ausschnitt(s, werte) {

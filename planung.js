@@ -61,7 +61,7 @@ function bezug(r) {
   return eur.length && bul.length ? (mittel(eur) + mittel(bul)) / 2 : null;
 }
 /** Welche Tiere gesext belegen? Reihenfolge allein nach dem eigenen Index. */
-export function gesext(r, ereignisse, bestand, genau = null) {
+export function gesext(r, ereignisse, bestand, genau = null, aus = null) {   // aus: Map(kennung → Grund), Tiere außerhalb der Zucht
   const e = r.e.gesext, erg = [], kom = x => String(x).replace(".", ",");
   const ref = bezug(r);
   for (const t of r.aktive) {
@@ -71,6 +71,7 @@ export function gesext(r, ereignisse, bestand, genau = null) {
     if (rind ? !e.faersen : !e.kuehe) grund.push("Tiergruppe in den Einstellungen abgewählt");
     if (rind && (z.alter == null || z.alter < e.alter_min)) grund.push(z.alter == null ? "Alter unbekannt" : `${z.alter} Monate alt, Besamung ab ${e.alter_min}`);
     if (!rind && t.laktation > e.laktation_max) grund.push(`${t.laktation}. Laktation, Grenze ${e.laktation_max}`);
+    if (aus?.has(t.kennung)) grund.push(aus.get(t.kennung));
     if (e.gesperrt.includes(t.kennung)) grund.push("von dir für gesextes Sperma gesperrt");
     erg.push({kennung: t.kennung, name: t.name, stallnr: t.stallnr, laktation: t.laktation, ...z, index: !fehlt.length && g === "Holstein" ? rund(r.index(t.w), 1) : null, bevorzugt: e.bevorzugt.includes(t.kennung), grund, fehlt, prio: null, gewaehlt: false});
   }
@@ -158,8 +159,8 @@ export function vorrang(r, kuehe) {
   return new Map([...kuehe.map(t => [t.kennung, .3]), ...ix.map((z, i) => [z.kennung, 1 - .7 * i / Math.max(1, ix.length - 1)])]);
 }
 
-export function herdenplan(r, ereignisse, gesextIds, bestand) {
-  const g = r.e.regeln, kuehe = r.aktive.filter(t => r.gruppe(t) === "Holstein" && !r.zuJung(t)), grenze = Math.max(1, Math.ceil(kuehe.length * g.bulle_max_anteil / 100));
+export function herdenplan(r, ereignisse, gesextIds, bestand, nur = null) {   // nur: Set der Tiere, die einen Milchbullen bekommen
+  const g = r.e.regeln, kuehe = r.aktive.filter(t => r.gruppe(t) === "Holstein" && !r.zuJung(t) && (!nur || nur.has(t.kennung))), grenze = Math.max(1, Math.ceil(kuehe.length * g.bulle_max_anteil / 100));
   const gewicht = vorrang(r, kuehe);
   const zeilen = kuehe.map(t => {
     const ok = r.rangliste(t).filter(x => !x[2].length), best = ok[0]?.[0] ?? null, sex = gesextIds.has(t.kennung);

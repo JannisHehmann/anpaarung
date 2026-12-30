@@ -3,6 +3,7 @@
 import {istSqlite, tabellen} from "./sqlite.js";
 import {ergaenzen, pruefen, heuteText} from "./kern.js";
 import {MERKMALE} from "./katalog.js";
+import {einarbeiten} from "./mlp.js";
 
 const FELDER = ["kennung", "art", "name", "stallnr", "hbnr", "geburt", "vater", "mutter", "muttervater", "mmv", "laktation", "kalbung", "besamung", "abgang", "anbieter", "preis", "gesext", "notiz", "verfuegbar", "betrieb", "rasse", "status", "leistung"];
 export const FORMAT = "anpaarung-iphone";
@@ -64,7 +65,7 @@ export function pruefeStand(d) {
 
 /** Neue Herde aus der PC-Version, eigene Eingaben bleiben. Jüngere Kalbungen aus der Datei gehen vor. */
 export function nurHerde(neu, eigenes) {
-  const da = new Map(neu.tiere.map(t => [t.kennung, t])), e = structuredClone(eigenes), weg = {bestand: 0, anpaarungen: 0};
+  const da = new Map([...Object.keys(neu.mlp?.n || {}).map(k => [k, {}]), ...neu.tiere.map(t => [t.kennung, t])]), e = structuredClone(eigenes), weg = {bestand: 0, anpaarungen: 0};
   for (const [k, x] of Object.entries(e.tier)) {
     const t = da.get(k);
     if (!t) { delete e.tier[k]; continue }
@@ -83,7 +84,7 @@ export function nurHerde(neu, eigenes) {
 export const neueId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
 /** Einträge ohne passendes Tier in der Herde lassen sich nicht zuordnen */
 export function nurBekannte(herde, e) {
-  const da = new Set(herde.tiere.map(t => t.kennung));
+  const da = new Set([...herde.tiere.map(t => t.kennung), ...Object.keys(herde.mlp?.n || {})]);
   return {...e, bestand: e.bestand.filter(x => da.has(x.bulle)), anpaarungen: e.anpaarungen.filter(x => da.has(x.bulle) && da.has(x.kuh)), tier: Object.fromEntries(Object.entries(e.tier).filter(([k]) => da.has(k)))};
 }
 
@@ -97,6 +98,10 @@ export function aufbau({herde, eigenes}) {
   for (const x of herde.ereignisse) rein(ereignisse, x.kennung, x);
   for (const x of eigenes.anpaarungen) if (!(ereignisse.get(x.kuh) || []).some(y => y.datum === x.datum && y.art === "Besamung")) rein(ereignisse, x.kuh, {kennung: x.kuh, art: "Besamung", datum: x.datum, bulle: x.bulle, bemerkung: "hier festgehalten"});
   for (const l of ereignisse.values()) l.sort((a, b) => a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : 0);
+  if (herde.mlp) {
+    einarbeiten(tiere, ereignisse, herde.mlp, {...nichts, verfuegbar: 1});
+    for (const t of tiere.values()) if (t.nurMlp) Object.assign(t, eigenes.tier[t.kennung]);
+  }
   return {tiere, bestand, angebote, ereignisse, einst: ergaenzen(eigenes.einst)};
 }
 
