@@ -39,12 +39,12 @@ export function vereinen(a, b) {
 export const abgangVon = (m, o) => { const x = m?.ab[o]; return x && !(o in m.n) && !(m.t[o] || []).some(z => z[0] > x[0]) ? {datum: x[0], grund: x[1]} : null };
 
 /** Ergänzt die Arbeitsfassung der Herde: jüngere Kalbungen und Besamungen, Abgänge, frisch gekalbte Kühe, die in der Herdendatei noch fehlen */
-export function einarbeiten(tiere, ereignisse, m, leerTier) {
+export function einarbeiten(tiere, ereignisse, m, leerTier, listenstand = "") {   // eine Herdenliste, die jünger ist als der letzte Bericht, weiß besser, wer da ist
   if (!m?.stand) return;
   const erg = (k, art, datum, bulle) => { const l = ereignisse.get(k) || []; if (!l.some(x => x.datum === datum && (x.art === art || art === "Besamung" && x.art === "Natursprung"))) { l.push({kennung: k, art, datum, bulle: bulle || null, bemerkung: "MLP"}); l.sort((a, b) => a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : 0); ereignisse.set(k, l) } };
-  for (const [o, [nr, name, la]] of Object.entries(m.n)) {
+  const spaeter = m.stand > listenstand; for (const [o, [nr, name, la]] of Object.entries(m.n)) {
     const t = tiere.get(o);
-    if (la && (!t || t.art !== "kuh")) tiere.set(o, {...leerTier, w: {}, ...t, kennung: o, art: "kuh", stallnr: nr, name: t?.name ?? name, laktation: la, abgang: null, nurMlp: 1});
+    if (la && (!t || t.art !== "kuh")) tiere.set(o, {...leerTier, w: {}, ...t, kennung: o, art: "kuh", stallnr: nr, name: t?.name ?? name, laktation: la, abgang: spaeter ? null : listenstand, nichtInListe: spaeter ? 0 : 1, nurMlp: 1});
   }
   const belegt = new Set([...tiere.values()].filter(t => t.art === "kuh" && !t.abgang && t.stallnr).map(t => String(t.stallnr)));
   for (const [o, t] of tiere) {
@@ -115,18 +115,22 @@ export const GRUPPE = {
 };
 const dat = s => s.split("-").reverse().join("."), kom = x => String(x).replace(".", ",");
 
+/** Untersucht tragend, sonst 60 Tage ohne neue Besamung */
+const istTragend = (r, z) => z.tragend || !!z.belegt && tage(z.belegt, r.heute) >= 60;
 /** Gründe gegen eine weitere Trächtigkeit. stufe 2: deutlich, reicht allein; stufe 1: mäßig, zwei davon reichen zusammen */
 export function gruende(r, t, z, a) {
   const e = r.e.einteilung, g = [];
+  if (t.zuchtstatus === "Bes.-Stopp") g.push({art: "liste", stufe: 2, text: "Besamungsstopp in deiner Herdenliste"});
+  else if (t.zuchtstatus === "ZU") g.push({art: "liste", stufe: 2, text: "als ZU (zuchtuntauglich) in deiner Herdenliste"});
   if (!t.laktation) return g;
   const n = a.zellen.length, frisch = a.zellen.slice(-2).some(x => x[1] > e.zellen);
   const ztext = `Zellzahl bei ${a.hoch} von ${n} Prüfungen über ${e.zellen}.000`;
   if (a.hoch >= e.zellen_deutlich && frisch) g.push({art: "zellen", stufe: 2, text: ztext});
   else if (a.hoch >= e.zellen_maessig && frisch) g.push({art: "zellen", stufe: 1, text: ztext});
   if (a.milch != null && a.milch_n >= 3 && a.milch < e.milch_maessig) g.push({art: "milch", stufe: a.milch < e.milch_deutlich ? 2 : 1, text: `Milch ${100 - a.milch} % unter gleich alten Kühen (${a.milch_n} Prüfungen)`});
-  const seit = z.belegt ? tage(z.belegt, r.heute) : null, haelt = seit != null && seit >= 60;   // 60 Tage ohne neue Besamung: wahrscheinlich tragend
+  const seit = z.belegt ? tage(z.belegt, r.heute) : null, haelt = istTragend(r, z);   // 60 Tage ohne neue Besamung: wahrscheinlich tragend
   if (!z.belegt && z.tage != null && z.tage > e.tage_maessig) g.push({art: "frucht", stufe: z.tage > e.tage_deutlich ? 2 : 1, text: `seit ${z.tage} Tagen gekalbt, keine Besamung eingetragen`});
-  else if (z.besamungen >= e.bes_maessig) g.push({art: "frucht", stufe: z.besamungen >= e.bes_deutlich && !haelt ? 2 : 1, text: `${z.besamungen} Besamungen seit der Kalbung${haelt ? ", hält jetzt wahrscheinlich" : ""}`});
+  else if (z.besamungen >= e.bes_maessig) g.push({art: "frucht", stufe: z.besamungen >= e.bes_deutlich && !haelt ? 2 : 1, text: `${z.besamungen} Besamungen seit der Kalbung${z.tragend ? ", jetzt tragend" : haelt ? ", hält jetzt wahrscheinlich" : ""}`});
   return g;
 }
 
@@ -137,8 +141,8 @@ export function aussicht(r, m, zustandVon) {
   alter.sort((a, b) => a - b);
   const eka = alter.length >= 10 ? alter[alter.length >> 1] : 26, jahre = [0, 0];
   for (const t of r.aktive) {
-    if (t.laktation || !t.geburt) continue;
-    const g = Date.parse(t.geburt), b = zustandVon(t).belegt, k = b ? Date.parse(b) + 280 * tag : 0, wann = k > jetzt ? k : g + eka * monat;
+    if (t.laktation || !t.geburt || r.gruppe(t) !== "Holstein" || ["ZU", "Bes.-Stopp"].includes(t.zuchtstatus)) continue;
+    const g = Date.parse(t.geburt), z = zustandVon(t), k = z.belegt ? Date.parse(z.kalbt || z.belegt) + (z.kalbt ? 0 : 280) * tag : 0, wann = k > jetzt ? k : g + eka * monat;
     if (wann < jetzt && jetzt - g > 36 * monat) continue;                 // längst überfällig, damit ist nicht zu rechnen
     const i = Math.floor(Math.max(0, wann - jetzt) / (365.25 * tag)); if (i < 2) jahre[i]++;
   }
@@ -147,21 +151,29 @@ export function aussicht(r, m, zustandVon) {
 }
 
 const MELKTAGE = [30, 60], SICHER = 60, plusTage = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
-/** Tragende Rinder und frische Färsen: Die besten nach Index bleiben für den eigenen Bedarf dieses Zeitraums, von den übrigen gehen
- *  höchstens so viele in den Verkauf, wie gewünscht sind. Tiere ohne Index bleiben, bis sie untersucht sind. Setzt x.gruppe */
+/** Index aus den Zuchtwerten der Eltern. Geeicht an den Tieren mit eigenen Werten: Dort zeigt sich, wie weit die Schätzung im Schnitt danebenliegt */
+function schaetzer(r) {
+  const roh = (t, w) => { const x = r.ergaenzt({...t, w})[0]; return r.abdeckung(x) >= 70 ? r.index(x) : null }, ab = [];
+  for (const t of r.aktive) if (r.gruppe(t) === "Holstein" && r.abdeckung(t.w) >= 70) { const s = roh(t, {}); if (s != null) ab.push(s - r.index(t.w)) }
+  const fehler = ab.length >= 20 ? ab.reduce((a, x) => a + x, 0) / ab.length : 0;
+  return t => { const s = roh(t, t.w); return s == null ? null : rund(s - fehler, 1) };
+}
+/** Tragende Rinder und frische Färsen: Die besten nach Index, ersatzweise nach der Schätzung aus den Eltern, bleiben für den eigenen Bedarf dieses Zeitraums, von den übrigen gehen
+ *  höchstens so viele in den Verkauf, wie gewünscht sind. Tiere ohne beides bleiben. Setzt x.gruppe */
 function verkaufsplan(r, erg, eigen) {
-  const ziel = r.e.einteilung.verkauf, jahre = (MELKTAGE[1] + 280 - SICHER) / 365.25, pool = []; let unsicher = 0;
+  const ziel = r.e.einteilung.verkauf, jahre = (MELKTAGE[1] + 280 - SICHER) / 365.25, ende = plusTage(r.heute, 280 - SICHER), pool = []; let unsicher = 0;
   for (const x of erg) {
     const t = r.tiere.get(x.kennung), z = x.z;
     if (r.gruppe(t) !== "Holstein") continue;
     if (t.laktation === 1 && t.kalbung && z.tage >= 0 && z.tage <= MELKTAGE[1]) x.kalbt = t.kalbung;
-    else if (!t.laktation && z.belegt) { const her = tage(z.belegt, r.heute); if (her < SICHER) unsicher++; else if (her <= 310) x.kalbt = plusTage(z.belegt, 280) }
+    else if (!t.laktation && z.belegt) { const her = tage(z.belegt, r.heute); if (!istTragend(r, z)) unsicher++; else if (her <= 310) x.kalbt = z.kalbt || plusTage(z.belegt, 280) }
+    if (x.kalbt > ende) x.kalbt = null;
     if (x.kalbt) pool.push(x);
   }
-  const noetig = Math.ceil(eigen * jahre), frei = pool.filter(x => !x.hand && x.index != null && x.gruppe !== "abmelken").sort((a, b) => a.index - b.index || (a.kennung < b.kennung ? -1 : 1));
+  const noetig = Math.ceil(eigen * jahre), wert = x => x.index ?? x.schaetz, frei = pool.filter(x => !x.hand && wert(x) != null && x.gruppe !== "abmelken").sort((a, b) => wert(a) - wert(b) || (a.kennung < b.kennung ? -1 : 1));
   const hand = pool.filter(x => x.gruppe === "verkauf").length, n = Math.max(0, Math.min(pool.length - noetig, Math.round(ziel * 12 * jahre)) - hand);
   if (ziel) for (const x of frei.slice(0, n)) { x.gruppe = "verkauf"; x.vorschlag = true }
-  return {bis: plusTage(r.heute, 280 - SICHER), pool: pool.length, noetig, unsicher, behalten: frei.filter(x => x.gruppe !== "verkauf").map(x => x.kennung), offen: pool.filter(x => x.index == null && x.gruppe !== "verkauf").map(x => x.kennung)};
+  return {bis: ende, pool: pool.length, noetig, unsicher, behalten: frei.filter(x => x.gruppe !== "verkauf").map(x => x.kennung), geschaetzt: pool.filter(x => x.index == null && x.schaetz != null).length, offen: pool.filter(x => wert(x) == null && x.gruppe !== "verkauf").map(x => x.kennung)};
 }
 
 /** ges: Ergebnis von gesext(), zustandVon: Kennung → zustand(). Liefert die Einteilung aller Tiere und die Nachzuchtrechnung */
@@ -170,10 +182,13 @@ export function einteilen(r, m, zustandVon, ges) {
   const grenzeSex = Math.min(...ges.tiere.filter(x => x.gewaehlt).map(x => x.index), Infinity), melk = r.aktive.filter(t => t.laktation).length;
   // Der Sicherheitszuschlag gilt nur für den eigenen Bedarf: Fehlen Kälber, wird weniger verkauft
   const auf = 1 - Math.min(w.verluste, 99) / 100, roh = melk * w.remontierung / 100 / auf, bedarf = Math.max(0, roh * (1 + e.sicherheit / 100) + 12 * e.verkauf / auf - e.extern);
+  const schaetze = schaetzer(r);
   const erg = r.aktive.map(t => {
     const z = zustandVon(t), a = auswerten(m, kv, t.kennung, e.zellen), g = gruende(r, t, z, a), holstein = r.gruppe(t) === "Holstein", ab = r.abdeckung(t.w);
     const x = {kennung: t.kennung, kuh: !!t.laktation, z, a, gruende: g, hinweise: [], index: holstein && ab >= 70 ? rund(r.index(t.w), 1) : null, rang: null, von: null, gruppe: null, hand: !!GRUPPE[t.einteilung], deutlich: g.some(y => y.stufe === 2), kalb: 0};
     if (x.deutlich || g.length >= 2) x.gruppe = "abmelken"; else if (!holstein) x.gruppe = x.kuh ? "fleisch" : "traeger"; else if (g.length) x.gruppe = "fleisch"; else if (x.index == null) x.gruppe = "offen";
+    // Ohne eigene Zuchtwerte: Schätzung aus den Eltern, sie zählt nur für die Reihenfolge beim Verkauf
+    if (holstein && x.index == null) x.schaetz = schaetze(t);
     if (!holstein) x.hinweise.push(`Rasse ${t.rasse}: kein Vergleich mit Holstein-Zuchtwerten`);
     if (x.hand) x.gruppe = t.einteilung;
     return x;
@@ -204,11 +219,11 @@ export function einteilen(r, m, zustandVon, ges) {
     if (x.gruppe === "traeger" && typeof rr === "number" && rr < 95) x.hinweise.push(`Töchterfruchtbarkeit RZR ${kom(rr)}: für Embryonen eher zweite Wahl.`);
     if (x.gruppe === "offen") x.hinweise.push("Bis Zuchtwerte da sind, ist ein Embryo oder eine Fleischrasse die sichere Wahl. Für die Zucht hilft eine genomische Untersuchung.");
     x.embryo = x.gruppe === "traeger" ? !(typeof rr === "number" && rr < 95) : x.gruppe === "fleisch" && x.kuh && !x.gruende.length && x.z.besamungen < 3;
-    const tragend = x.z.belegt && tage(x.z.belegt, r.heute) >= 60;
-    x.wann = x.gruppe === "abmelken" ? tragend ? "Wahrscheinlich tragend: nach dieser Kalbung nicht mehr belegen" : x.z.belegt ? `Zuletzt am ${dat(x.z.belegt)} belegt: nicht noch einmal belegen` : "Jetzt nicht mehr belegen"
-      : x.z.belegt ? `Belegt am ${dat(x.z.belegt)}, gilt für die nächste Belegung` : !x.kuh && x.z.alter != null && x.z.alter < r.e.gesext.alter_min ? `${x.z.alter} Monate alt, gilt ab ${r.e.gesext.alter_min} Monaten` : "Gilt für die nächste Belegung";
+    const tragend = istTragend(r, x.z), wt = x.z.tragend ? "Tragend" : "Wahrscheinlich tragend";
+    x.wann = x.gruppe === "abmelken" ? tragend ? wt + ": nach dieser Kalbung nicht mehr belegen" : x.z.belegt ? `Zuletzt am ${dat(x.z.belegt)} belegt: nicht noch einmal belegen` : x.kuh ? "Jetzt nicht mehr belegen" : "Nicht mehr belegen: mästen oder verkaufen"
+      : x.z.belegt ? `${x.z.tragend ? "Tragend, belegt" : "Belegt"} am ${dat(x.z.belegt)}, gilt für die nächste Belegung` : !x.kuh && x.z.alter != null && x.z.alter < r.e.gesext.alter_min ? `${x.z.alter} Monate alt, gilt ab ${r.e.gesext.alter_min} Monaten` : "Gilt für die nächste Belegung";
     if (x.gruppe === "verkauf") x.wann = !x.kalbt ? "Von dir zum Verkauf vorgesehen" : x.kuh ? `Gekalbt am ${dat(x.kalbt)}, verkaufen bis etwa ${dat(plusTage(x.kalbt, MELKTAGE[1]))}` : `Kalbt etwa am ${dat(x.kalbt)}, Verkauf etwa ${dat(plusTage(x.kalbt, MELKTAGE[0]))} bis ${dat(plusTage(x.kalbt, MELKTAGE[1]))}`;
-    x.satz = x.hand ? "Von dir festgelegt" : x.gruende.length ? x.gruende.map(y => y.text).join("; ") : x.index == null ? r.gruppe(t) === "Holstein" ? r.abdeckung(t.w) >= .5 ? `Nur ${rund(r.abdeckung(t.w))} % der Zuchtwerte bekannt` : "Keine Zuchtwerte bekannt" : `Rasse ${t.rasse}`
+    x.satz = x.hand ? "Von dir festgelegt" : x.gruende.length && x.gruppe !== "verkauf" ? x.gruende.map(y => y.text).join("; ") : x.vorschlag && x.index == null ? "Keine eigenen Zuchtwerte, nach den Eltern eher schwächer. Vor dem Verkauf untersuchen lassen" : x.index == null ? r.gruppe(t) === "Holstein" ? r.abdeckung(t.w) >= .5 ? `Nur ${rund(r.abdeckung(t.w))} % der Zuchtwerte bekannt` : "Keine Zuchtwerte bekannt" : `Rasse ${t.rasse}`
       : `Rang ${x.rang} von ${x.von}` + (x.gruppe === "verkauf" ? ", für die eigene Herde sind bessere Färsen da" : x.gruppe === "zucht" ? ", wird für die Nachzucht gebraucht" : ", Nachzucht ist ohne dieses Tier gedeckt");
   }
   const zahl = Object.fromEntries(Object.keys(GRUPPE).map(g => [g, erg.filter(x => x.gruppe === g).length]));

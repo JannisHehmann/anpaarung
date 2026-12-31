@@ -12,7 +12,13 @@ export function zustand(r, t, ereignisse = []) {
   const letzte = [...bes, ...(t.besamung && nach(t.besamung) ? [t.besamung] : [])].sort().at(-1) ?? null;
   // Doppelbesamungen an aufeinanderfolgenden Tagen gelten als eine
   const n = bes.filter((d, i) => !i || tage(bes[i - 1], d) > 3).length;
-  return {tage: t.laktation && kalb ? tage(kalb, r.heute) : null, belegt: letzte, besamungen: Math.max(n, letzte ? 1 : 0), alter: t.geburt ? monate(t.geburt, r.heute) : null};
+  const z = {tage: t.laktation && kalb ? tage(kalb, r.heute) : null, belegt: letzte, besamungen: Math.max(n, letzte ? 1 : 0), alter: t.geburt ? monate(t.geburt, r.heute) : null};
+  // Untersuchung aus der Herdenliste; sie gilt nur für die Belegung, vor der sie nicht liegt
+  if (t.inListe && letzte && letzte === t.besamung) {
+    z.besamungen = Math.max(z.besamungen, t.besamung_nr || 0);
+    if (t.tu === "-" && t.tudatum > letzte) z.belegt = null; else { if (t.tu === "+" && t.tudatum > letzte) z.tragend = true; if (t.kalbt) z.kalbt = t.kalbt }
+  }
+  return z;
 }
 
 export function selektion(r) {
