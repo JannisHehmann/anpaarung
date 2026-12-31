@@ -55,7 +55,7 @@ export function anwenden(tiere, ereignisse, liste, leerTier) {
 /** Was sich durch eine Liste ändert; vorher und nachher sind Arbeitsfassungen */
 export function vergleich(vorher, nachher) {
   const da = m => new Set([...m.values()].filter(t => t.art === "kuh" && !t.abgang).map(t => t.kennung)), a = da(vorher), b = da(nachher);
-  return {neu: [...b].filter(k => !a.has(k)), weg: [...a].filter(k => !b.has(k)), da: b.size, vorher: a.size, lkvWeg: [...nachher.values()].filter(t => t.inListe && t.abgang).map(t => t.kennung)};
+  return {neu: [...b].filter(k => !a.has(k)), weg: [...a].filter(k => !b.has(k)), da: b.size, vorher: a.size, lkvWeg: [...nachher.values()].filter(t => t.lkvAbgang && !t.abgang).map(t => t.kennung)};
 }
 /** Eigene Änderungen, die älter sind als der Stand der Liste, sollen ihn nicht überdecken */
 export function bereinigt(eigenes, liste) {

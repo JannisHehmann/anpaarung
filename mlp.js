@@ -56,7 +56,8 @@ export function einarbeiten(tiere, ereignisse, m, leerTier, listenstand = "") { 
     if (k && (!t.kalbung || k[0] > t.kalbung && tage(t.kalbung, k[0]) > 200)) { t.kalbung = k[0]; t.laktation = Math.max(k[1] || 1, t.laktation || 0) }
     const b = (m.b[o] || []).at(-1);
     if (b && b[0] > (t.kalbung || "") && b[0] > (t.besamung || "")) t.besamung = b[0];
-    if (!t.abgang) { const a = abgangVon(m, o); if (a) { t.abgang = a.datum; t.abgangsgrund = a.grund } }
+    if (!t.abgang) { const a = abgangVon(m, o); if (a && t.inListe && a.datum <= listenstand) t.lkvAbgang = a.datum;   // die jüngere Herdenliste führt das Tier noch
+      else if (a) { t.abgang = a.datum; t.abgangsgrund = a.grund } }
   }
 }
 
