@@ -242,12 +242,15 @@ export function einteilen(r, m, zustandVon, ges) {
   const traegt = x => !x.womit && bald(x) && !(rzr(x) < 95 && rzr(x) != null) && (!x.kuh || !x.gruende.length && x.z.besamungen < 3);
   const folge = (a, b) => !!a.z.belegt - !!b.z.belegt || a.kuh - b.kuh || (a.kuh ? 0 : (b.z.alter ?? 0) - (a.z.alter ?? 0)) || (a.index ?? 0) - (b.index ?? 0) || (a.kennung < b.kennung ? -1 : 1);
   const gesetzt = erg.filter(x => x.womit === "embryo").length, frei = Math.max(0, e.embryonen - gesetzt), warten = erg.filter(x => x.stufe === "beobachten" && traegt(x)).length;
-  const sollMilch = bedarf - (gesetzt + Math.min(frei, warten)) * jeEmbryo;
+  // Mehr Embryonen als passende Tiere: Die übrigen gehen als zweiter Versuch auf Tiere, die vom ersten nicht tragend wurden
+  const zweite = n => Math.min(Math.max(0, e.embryonen - n), Math.floor(n * (1 - Math.min(e.embryo_tragend, 100) / 100))), n0 = gesetzt + Math.min(frei, warten);
+  const sollMilch = bedarf - (n0 + zweite(n0)) * jeEmbryo;
   let summe = 0, grenze = null; const milch = x => { x.womit = "milch"; summe += x.kalb = kaelber(x) };
   for (const x of erg) if (x.womit === "milch" || !x.womit && (x.stufe === "elite" || x.stufe === "zucht" && x.hand.stufe)) milch(x);
   for (const x of reihe) if (x.stufe === "zucht" && !x.womit && summe < sollMilch) { milch(x); grenze = x.index }
   for (const x of erg.filter(traegt).sort((a, b) => (a.stufe === "zucht") - (b.stufe === "zucht") || folge(a, b)).slice(0, frei)) x.womit = "embryo";
-  let ausEmbryo = 0; for (const x of erg) { if (x.womit === "embryo") ausEmbryo += x.kalb = jeEmbryo; x.womit ??= "fleisch" }
+  const traeger = erg.filter(x => x.womit === "embryo").length, nochmal = zweite(traeger);
+  let ausEmbryo = 0; for (const x of erg) { if (x.womit === "embryo") ausEmbryo += x.kalb = jeEmbryo * (1 + nochmal / traeger); x.womit ??= "fleisch" }
   // Zum Vergleich: So viele Mütter reichen, wenn alle Zuchttiere gesextes Sperma bekommen
   let gesext_alle = 0, s2 = 0;
   for (const x of reihe) if (x.womit === "milch") { if (s2 >= bedarf - ausEmbryo) break; s2 += bald(x) ? (x.kuh ? w.kalbungen : 100 - w.verluste) / 100 * w.weiblich_gesext / 100 : 0; gesext_alle++ }
@@ -267,5 +270,5 @@ export function einteilen(r, m, zustandVon, ges) {
   for (const k in STUFE) zahl[k] = erg.filter(x => x.stufe === k).length;
   for (const k in WOMIT) zahl[k] = erg.filter(x => x.womit === k).length;
   summe += ausEmbryo;
-  return {tiere: erg, von: new Map(erg.map(x => [x.kennung, x])), zahl, verkauf, melk, ziel: w.remontierung, roh: rund(roh), bedarf: rund(bedarf), erwartet: rund(summe), ausEmbryo: rund(ausEmbryo), gesext_alle, verkaufbar: Math.max(0, rund((summe + e.extern - roh * (1 + e.sicherheit / 100)) * auf / 12, 1)), reicht: summe >= bedarf - .5, grenze, kurven: kv};
+  return {tiere: erg, von: new Map(erg.map(x => [x.kennung, x])), zahl, verkauf, melk, ziel: w.remontierung, roh: rund(roh), bedarf: rund(bedarf), erwartet: rund(summe), ausEmbryo: rund(ausEmbryo), nochmal, uebrig: Math.max(0, e.embryonen - traeger - nochmal), gesext_alle, verkaufbar: Math.max(0, rund((summe + e.extern - roh * (1 + e.sicherheit / 100)) * auf / 12, 1)), reicht: summe >= bedarf - .5, grenze, kurven: kv};
 }
