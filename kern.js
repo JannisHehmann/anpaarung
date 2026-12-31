@@ -497,11 +497,11 @@ export class Rechner {
     }
     return this._rang.get(k);
   }
-  empfehlen(kuh, n = 3) {
-    const alle = this.rangliste(kuh), ok = alle.filter(x => !x[2].length), g = this.gruppe(kuh);
+  empfehlen(kuh, n = 3, nur = null) {                 // nur: Bedingung an den Bullen, zum Beispiel eine Station
+    const ganz = this.rangliste(kuh), alle = nur ? ganz.filter(x => nur(x[1])) : ganz, frei = nur ? ganz.filter(x => !x[2].length) : [], ok = alle.filter(x => !x[2].length), g = this.gruppe(kuh);
     return {top: ok.slice(0, n).map(x => this.anpaarung(kuh, x[1])), weitere: ok.slice(n, n + 7).map(x => ({bulle: x[1].kennung, name: x[1].name || x[1].kennung, punkte: rund(x[0], 1)})),
-      geeignet: ok.length, geprueft: alle.length,
-      grund: alle.length ? null : g === "Holstein" ? "Es sind keine Bullen gespeichert." : `Rasse ${g}: Es sind keine passenden Bullen gespeichert. Holsteinbullen werden dafür nicht vorgeschlagen, weil ihre Zuchtwerte auf einer anderen Basis stehen.`,
+      geeignet: ok.length, geprueft: alle.length, ...(nur && ok.length ? {platz: ok.slice(0, n).map(x => frei.indexOf(x) + 1), bester: frei[0][1].kennung, abstand: rund(frei[0][0] - ok[0][0], 1)} : {}),
+      grund: ganz.length ? null : g === "Holstein" ? "Es sind keine Bullen gespeichert." : `Rasse ${g}: Es sind keine passenden Bullen gespeichert. Holsteinbullen werden dafür nicht vorgeschlagen, weil ihre Zuchtwerte auf einer anderen Basis stehen.`,
       ausgeschlossen: alle.filter(x => x[2].length).map(([p, b, a]) => ({name: b.name || b.kennung, bulle: b.kennung, punkte: rund(p, 1), gruende: a})),
       schwaechen: this.schwaechen(kuh), abdeckung_kuh: rund(this.abdeckung(kuh.w)), zu_jung: this.zuJung(kuh)};
   }
