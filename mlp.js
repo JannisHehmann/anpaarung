@@ -221,7 +221,7 @@ export function einteilen(r, m, zustandVon, ges) {
     else if (x.klaeren) setze("beobachten", x.klaeren);
     else if (r.gruppe(t) !== "Holstein") setze("beobachten", `Rasse ${t.rasse}, kein Vergleich mit Holstein-Zuchtwerten`);
     else if (x.index == null) setze("beobachten", (r.abdeckung(t.w) >= .5 ? `Nur ${rund(r.abdeckung(t.w))} % der Zuchtwerte bekannt` : "Keine Zuchtwerte bekannt") + (sagt ? "; " + sagt : ""));
-    else if (g.some(y => y.art !== "frucht") || !x.z.belegt && g.length || x.z.besamungen >= e.bes_deutlich) setze("beobachten", `${rang}; ${sagt}`);
+    else if (g.some(y => y.art !== "frucht") || !x.z.belegt && g.length || x.z.besamungen >= e.bes_deutlich) setze("beobachten", `${rang}; ${sagt || x.z.besamungen + " Besamungen"}`);
     else if (x.index < e.zucht_ab) setze("beobachten", `${rang}, genetisch schwächer`);
     else setze(x.index >= e.elite && /genomisch/.test(t.zw || "") ? "elite" : "zucht", rang + (sagt ? "; " + sagt : ""));
     if (x.hand.stufe) { x.stufe = x.hand.stufe === "verkauf" ? "abgang" : x.hand.stufe; x.satz = "Von dir festgelegt" + (rang ? `, ${rang}` : "") }
