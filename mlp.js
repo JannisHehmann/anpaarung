@@ -80,7 +80,7 @@ export const WIEDERHOLT = 1.17;             // Streuung innerhalb der Kuh zu Str
 /** Laktationskurven der eigenen Herde aus den letzten drei Jahren, dazu gute und schlechte Prüftage herausgerechnet */
 export function kurven(m) {
   if (!m?.stand) return null;
-  const ab = jahreZurueck(m.stand, 3), z = Object.values(m.t).flat().filter(x => x[0] > ab && x[1] && x[2] >= 5 && x[3] > 0 && x[4] > 0 && x[5] > 0);
+  const ab = jahreZurueck(m.stand, 3), z = Object.values(m.t).flat().filter(x => x[0] > ab && x[1] && x[2] >= 5 && x[2] <= 305 && x[3] > 0 && x[4] > 0 && x[5] > 0);
   const y = z.map(x => Math.log(ecm(x))), f = z.map(x => form(x[2])), eff = new Map(z.map(x => [x[0], 0])), k = {};
   for (let i = 0; i < 6; i++) {
     for (const c of [1, 2, 3]) { const w = z.map((_, j) => j).filter(j => klasse(z[j][1]) === c); if (w.length < 60) return null; k[c] = ausgleich(w.map(j => f[j]), w.map(j => y[j] - eff.get(z[j][0]))); if (!k[c]) return null }
@@ -91,12 +91,13 @@ export function kurven(m) {
   }
   return {soll: (la, t) => Math.exp(form(t).reduce((q, v, p) => q + v * k[klasse(la)][p], 0)), eff, n: z.length};
 }
+/** Nur bis Tag 305: Danach bremst die neue Trächtigkeit die Milch, das ist keine schwache Leistung. */
 /** Kennzahlen einer Kuh. milch: 100 = Herdenschnitt gleich alter Kühe; bei wenigen Prüfungen vorsichtig zum Schnitt hin gerechnet */
 export function auswerten(m, kv, o, grenze = 200) {
   const t = m?.t[o] || [], e = {pruefungen: t.length, letzte: t.at(-1) || null, milch: null, milch_n: 0, zellen: [], hoch: 0, zellen_mittel: null, lakt: m?.l[o] || []};
   if (!t.length) return e;
   if (kv) {
-    const la = t.at(-1)[1], v = t.filter(x => x[1] >= la - 1 && x[2] >= 5 && x[4] > 0 && x[5] > 0 && kv.eff.has(x[0])).slice(-12).map(x => Math.log(ecm(x) / kv.soll(x[1], x[2])) - kv.eff.get(x[0]));
+    const la = t.at(-1)[1], v = t.filter(x => x[1] >= la - 1 && x[2] >= 5 && x[2] <= 305 && x[4] > 0 && x[5] > 0 && kv.eff.has(x[0])).slice(-12).map(x => Math.log(ecm(x) / kv.soll(x[1], x[2])) - kv.eff.get(x[0]));
     if (v.length) { e.milch_n = v.length; e.milch = rund(100 * Math.exp(v.reduce((a, b) => a + b, 0) / (v.length + WIEDERHOLT))) }
   }
   e.zellen = t.filter(x => x[6] != null && x[2] >= 5 && tage(x[0], m.stand) <= 400).slice(-6).map(x => [x[0], x[6]]);
@@ -127,7 +128,8 @@ export function gruende(r, t, z, a) {
   const n = a.zellen.length, frisch = a.zellen.slice(-2).some(x => x[1] > e.zellen);
   const ztext = `Zellzahl bei ${a.hoch} von ${n} Prüfungen über ${e.zellen}.000`;
   if (a.hoch >= e.zellen_deutlich && frisch) g.push({art: "zellen", stufe: 2, text: ztext});
-  else if (a.hoch >= e.zellen_maessig && frisch) g.push({art: "zellen", stufe: 1, text: ztext});
+  else if (a.hoch >= e.zellen_maessig && a.zellen.at(-1)[1] > e.zellen)   // ist die letzte Prüfung wieder in Ordnung, ist es nicht dauerhaft
+    g.push({art: "zellen", stufe: 1, text: ztext});
   if (a.milch != null && a.milch_n >= 3 && a.milch < e.milch_maessig) g.push({art: "milch", stufe: a.milch < e.milch_deutlich ? 2 : 1, text: `Milch ${100 - a.milch} % unter gleich alten Kühen (${a.milch_n} Prüfungen)`});
   const seit = z.belegt ? tage(z.belegt, r.heute) : null, haelt = istTragend(r, z);   // 60 Tage ohne neue Besamung: wahrscheinlich tragend
   if (!z.belegt && z.tage != null && z.tage > e.tage_maessig) g.push({art: "frucht", stufe: z.tage > e.tage_deutlich ? 2 : 1, text: `seit ${z.tage} Tagen gekalbt, keine Besamung eingetragen`});
