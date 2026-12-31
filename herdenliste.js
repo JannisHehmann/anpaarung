@@ -4,7 +4,7 @@ import {blatt, xlsDatum} from "./xls.js";
 import {kennung} from "./kern.js";
 const ART = {geburt: "Geburt|Datum", stallnr: "Tier|Stallnr.", name: "Tier|Name", laktation: "Laktation|Lakt.", geschlecht: "Daten|Geschlecht", rasse: "Daten|Rasse", zucht: "Daten|Zuchtstatus", ort: "Ort|Gr. Name", aufzucht: "Ort|AE Name",
   kalbung: "Kalbung|Datum", besamung: "Belegung|Datum", nr: "Belegung|Nr.", bulle: "Belegung|Bulle", tu: "TU|Befund", tudatum: "TU|Datum", kalbt: "Termine|vor. Kalb.", trocken: "Laktation|Trocken", vorige: "vl. Belegung|Datum", vorbulle: "vl. Belegung|Bulle",
-  mutter: "Abstammung|Mutter", vater: "Abstammung|Vater", muttervater: "Abstammung|M-Vater", mlp: "MLP|Datum"};
+  mutter: "Abstammung|Mutter", vater: "Abstammung|Vater", muttervater: "Abstammung|M-Vater", mlp: "MLP|Datum", vermerk: "NKZ|Status"};
 const PFLICHT = ["geburt", "laktation", "geschlecht", "rasse", "kalbung", "besamung"], DATUM = new Set(["geburt", "kalbung", "besamung", "tudatum", "kalbt", "trocken", "vorige", "mlp"]);
 /** „10.267565  Surfer“ → „Surfer 267565“; der Platzhalter für Embryonen ist kein Vater */
 const bulle = s => { const m = /^([\d. ]+?)\s{2,}(.+)$/.exec(String(s || "").trim()); if (!m) return s ? String(s).trim() : null; if (/^ET\b/.test(m[2])) return null; const z = m[1].replace(/\D/g, ""); return z.length === 8 ? `${m[2]} ${z.slice(2)}` : m[2] };
@@ -44,7 +44,7 @@ export function anwenden(tiere, ereignisse, liste, leerTier) {
     t.art = "kuh"; t.abgang = null; t.inListe = 1; t.rasse = x.rasse || t.rasse; t.geburt ||= x.geburt || null; t.name ||= x.name || null; t.vater ||= x.vater || null; t.muttervater ||= x.muttervater || null; t.mutter ||= mutter(x, k);
     if (x.stallnr) t.stallnr = x.stallnr;
     if (!alt) { t.laktation = x.laktation; t.kalbung = x.laktation ? x.kalbung || t.kalbung : null; t.besamung = x.besamung || null; if (x.nr) t.besamung_nr = Math.round(x.nr) }
-    t.ort = x.ort || null; t.zuchtstatus = x.zucht || null; t.kalbt = x.kalbt || null; t.trocken = x.trocken || null;
+    t.ort = x.ort || null; t.zuchtstatus = x.zucht || null; t.vermerk = x.vermerk || null; t.kalbt = x.kalbt || null; t.trocken = x.trocken || null;
     if (/^TU[+-]$/.test(x.tu || "") && x.tudatum && (!x.besamung || x.tudatum > x.besamung)) { t.tu = x.tu[2]; t.tudatum = x.tudatum }
     if (!a) tiere.set(k, t);
     erg(k, x.vorige, x.vorbulle); erg(k, x.besamung, /^ET /.test(x.bulle || "") ? "Embryo" : x.bulle);

@@ -107,14 +107,24 @@ export function auswerten(m, kv, o, grenze = 200) {
 }
 
 // ----- Einteilung -----
-export const GRUPPE = {
-  zucht: {name: "Zucht", kurz: "Zucht", text: "Kalb für die eigene Nachzucht, mit dem Bullen aus dem Herdenplan"},
-  traeger: {name: "Trägertier", kurz: "Trägertier", text: "Rind für einen Embryo, das eigene Kalb wird für die Nachzucht nicht gebraucht"},
-  fleisch: {name: "Embryo oder Fleischrasse", kurz: "Embryo/Fleisch", text: "Kuh wird weiter belegt, aber nicht mit einem Milchbullen"},
-  abmelken: {name: "Nur abmelken", kurz: "Abmelken", text: "nicht mehr belegen"},
-  verkauf: {name: "Verkaufsfärse", kurz: "Verkaufen", text: "nach dem Abkalben verkaufen, für die eigene Herde sind bessere da"},
-  offen: {name: "Offen", kurz: "Offen", text: "zu wenige Zuchtwerte für eine Einteilung"}
+export const STUFE = {
+  elite: {name: "Elite", text: "die besten Tiere, Kernzucht"},
+  zucht: {name: "Zucht", text: "Regelzucht"},
+  beobachten: {name: "Beobachten", text: "noch nicht entschieden oder schwächer"},
+  abgang: {name: "Abgang", text: "zuchtuntauglich oder zum Verkauf"}
 };
+export const WOMIT = {
+  milch: {name: "Milchbulle", text: "Kalb für die eigene Nachzucht, mit dem Bullen aus dem Herdenplan"},
+  embryo: {name: "Embryo", text: "das Kalb zählt für Nachzucht oder Verkauf"},
+  fleisch: {name: "Fleischrasse", text: "das Kalb geht weg und zählt nicht für die Nachzucht"},
+  keine: {name: "Nicht belegen", text: "keine weitere Belegung"}
+};
+/** Eigene Festlegung; „einteilung“ ist die frühere Form mit nur einem Wert */
+const FRUEHER = {zucht: {stufe: "zucht", womit: "milch"}, traeger: {womit: "embryo"}, fleisch: {womit: "fleisch"}, abmelken: {stufe: "abgang"}, verkauf: {stufe: "verkauf"}};
+export function vonHand(t) {
+  const f = FRUEHER[t.einteilung] || {}, s = t.stufe || f.stufe, w = t.womit || f.womit;
+  return {stufe: STUFE[s] || s === "verkauf" ? s : null, womit: WOMIT[w] && !(s === "abgang" || s === "verkauf") ? w : null};
+}
 const dat = s => s.split("-").reverse().join("."), kom = x => String(x).replace(".", ",");
 
 /** Untersucht tragend, sonst 60 Tage ohne neue Besamung */
@@ -173,62 +183,89 @@ function verkaufsplan(r, erg, eigen) {
     if (x.kalbt > ende) x.kalbt = null;
     if (x.kalbt) pool.push(x);
   }
-  const noetig = Math.ceil(eigen * jahre), wert = x => x.index ?? x.schaetz, frei = pool.filter(x => !x.hand && wert(x) != null && x.gruppe !== "abmelken").sort((a, b) => wert(a) - wert(b) || (a.kennung < b.kennung ? -1 : 1));
+  const noetig = Math.ceil(eigen * jahre), wert = x => x.index ?? x.schaetz, frei = pool.filter(x => !x.hand.stufe && !x.hand.womit && !x.klaeren && wert(x) != null && x.gruppe !== "abmelken").sort((a, b) => wert(a) - wert(b) || (a.kennung < b.kennung ? -1 : 1));
   const hand = pool.filter(x => x.gruppe === "verkauf").length, n = Math.max(0, Math.min(pool.length - noetig, Math.round(ziel * 12 * jahre)) - hand);
   if (ziel) for (const x of frei.slice(0, n)) { x.gruppe = "verkauf"; x.vorschlag = true }
   return {bis: ende, pool: pool.length, noetig, unsicher, behalten: frei.filter(x => x.gruppe !== "verkauf").map(x => x.kennung), geschaetzt: pool.filter(x => x.index == null && x.schaetz != null).length, offen: pool.filter(x => wert(x) == null && x.gruppe !== "verkauf").map(x => x.kennung)};
 }
 
-/** ges: Ergebnis von gesext(), zustandVon: Kennung → zustand(). Liefert die Einteilung aller Tiere und die Nachzuchtrechnung */
+/** ges: Ergebnis von gesext(), zustandVon: Kennung → zustand(). Zwei Fragen je Tier: welche Stufe (Zuchtstatus) und womit belegen. Dazu die Nachzuchtrechnung */
 export function einteilen(r, m, zustandVon, ges) {
   const e = r.e.einteilung, w = r.e.wirtschaft, kv = kurven(m), sex = new Map(ges.tiere.map(x => [x.kennung, x]));
   const grenzeSex = Math.min(...ges.tiere.filter(x => x.gewaehlt).map(x => x.index), Infinity), melk = r.aktive.filter(t => t.laktation).length;
   // Der Sicherheitszuschlag gilt nur für den eigenen Bedarf: Fehlen Kälber, wird weniger verkauft
   const auf = 1 - Math.min(w.verluste, 99) / 100, roh = melk * w.remontierung / 100 / auf, bedarf = Math.max(0, roh * (1 + e.sicherheit / 100) + 12 * e.verkauf / auf - e.extern);
-  const schaetze = schaetzer(r);
+  const schaetze = schaetzer(r), jungbis = r.e.gesext.alter_min - 12;
   const erg = r.aktive.map(t => {
-    const z = zustandVon(t), a = auswerten(m, kv, t.kennung, e.zellen), g = gruende(r, t, z, a), holstein = r.gruppe(t) === "Holstein", ab = r.abdeckung(t.w);
-    const x = {kennung: t.kennung, kuh: !!t.laktation, z, a, gruende: g, hinweise: [], index: holstein && ab >= 70 ? rund(r.index(t.w), 1) : null, rang: null, von: null, gruppe: null, hand: !!GRUPPE[t.einteilung], deutlich: g.some(y => y.stufe === 2), kalb: 0};
-    if (x.deutlich || g.length >= 2) x.gruppe = "abmelken"; else if (!holstein) x.gruppe = x.kuh ? "fleisch" : "traeger"; else if (g.length) x.gruppe = "fleisch"; else if (x.index == null) x.gruppe = "offen";
+    const z = zustandVon(t), a = auswerten(m, kv, t.kennung, e.zellen), g = gruende(r, t, z, a), holstein = r.gruppe(t) === "Holstein";
+    const x = {kennung: t.kennung, kuh: !!t.laktation, z, a, gruende: g, hinweise: [], index: holstein && r.abdeckung(t.w) >= 70 ? rund(r.index(t.w), 1) : null, rang: null, von: null, gruppe: null, hand: vonHand(t), deutlich: g.some(y => y.stufe === 2), kalb: 0};
+    // Ein sehr gutes Tier, dem nur eine Besamung im Datenbestand fehlt, ist eher eine Lücke als ein Abgang; ebenso widersprüchliche Vermerke
+    const arten = new Set(g.map(y => y.art));
+    if (x.index >= e.elite && arten.size === 1 && arten.has("frucht") && !z.belegt) x.klaeren = "Genetisch sehr gut, aber keine Besamung eingetragen. Bitte klären";
+    else if (/MAST|ZU/i.test(t.vermerk || "") && !arten.has("liste")) x.klaeren = `In deiner Herdenliste als „${t.vermerk}“ vermerkt, der Zuchtstatus ist aber noch „Zucht“. Bitte klären`;
+    if ((x.deutlich || g.length >= 2) && !x.klaeren) x.gruppe = "abmelken";
     // Ohne eigene Zuchtwerte: Schätzung aus den Eltern, sie zählt nur für die Reihenfolge beim Verkauf
     if (holstein && x.index == null) x.schaetz = schaetze(t);
-    if (!holstein) x.hinweise.push(`Rasse ${t.rasse}: kein Vergleich mit Holstein-Zuchtwerten`);
-    if (x.hand) x.gruppe = t.einteilung;
+    if (x.hand.stufe === "abgang") x.gruppe = "abmelken"; else if (x.hand.stufe === "verkauf") x.gruppe = "verkauf"; else if (x.hand.stufe || x.hand.womit) x.gruppe = null;
     return x;
   });
   const reihe = erg.filter(x => x.index != null).sort((a, b) => b.index - a.index || (a.kennung < b.kennung ? -1 : 1));
   reihe.forEach((x, i) => { x.rang = i + 1; x.von = reihe.length });
+  const verkauf = verkaufsplan(r, erg, melk * w.remontierung / 100);
+  // ----- Stufe -----
+  for (const x of erg) {
+    const t = r.tiere.get(x.kennung), g = x.gruende, sagt = g.map(y => y.text).join("; "), rang = x.rang ? `Rang ${x.rang} von ${x.von}` : "";
+    const setze = (s, satz) => { x.stufe = s; x.satz = satz };
+    if (x.gruppe === "abmelken") setze("abgang", sagt);
+    else if (x.gruppe === "verkauf") x.index != null || x.hand.stufe ? setze("abgang", `${rang || "Verkauf"}, für die eigene Herde sind bessere Färsen da`) : (x.kandidat = true, setze("beobachten", "Verkaufskandidat: nach den Eltern eher schwächer, eigene Zuchtwerte fehlen. Vor dem Verkauf untersuchen lassen"));
+    else if (x.klaeren) setze("beobachten", x.klaeren);
+    else if (r.gruppe(t) !== "Holstein") setze("beobachten", `Rasse ${t.rasse}, kein Vergleich mit Holstein-Zuchtwerten`);
+    else if (x.index == null) setze("beobachten", (r.abdeckung(t.w) >= .5 ? `Nur ${rund(r.abdeckung(t.w))} % der Zuchtwerte bekannt` : "Keine Zuchtwerte bekannt") + (sagt ? "; " + sagt : ""));
+    else if (g.some(y => y.art !== "frucht") || !x.z.belegt && g.length || x.z.besamungen >= e.bes_deutlich) setze("beobachten", `${rang}; ${sagt}`);
+    else if (x.index < e.zucht_ab) setze("beobachten", `${rang}, genetisch schwächer`);
+    else setze(x.index >= e.elite && /genomisch/.test(t.zw || "") ? "elite" : "zucht", rang + (sagt ? "; " + sagt : ""));
+    if (x.hand.stufe) { x.stufe = x.hand.stufe === "verkauf" ? "abgang" : x.hand.stufe; x.satz = "Von dir festgelegt" + (rang ? `, ${rang}` : "") }
+    if (x.stufe === "abgang") x.womit = "keine"; else if (x.kandidat) x.womit = "keine"; else if (x.klaeren && !x.hand.stufe) x.womit = "keine";
+    if (x.hand.womit) x.womit = x.hand.womit;
+  }
+  // ----- Womit belegen -----
   // Erwartete Kuhkälber je Tier und Jahr; Rinder zählen, wenn sie in den nächsten zwölf Monaten belegt werden können
+  const bald = x => x.kuh || (x.z.alter ?? 99) >= jungbis, jeEmbryo = e.embryo_tragend / 100 * e.embryo_weiblich / 100;
   const kaelber = x => {
-    const s = sex.get(x.kennung), t = r.tiere.get(x.kennung), alter = x.z.alter ?? 99, jung = !x.kuh && alter < r.e.gesext.alter_min;
-    if (!x.kuh && alter < r.e.gesext.alter_min - 12) return 0;
-    const sx = s?.gewaehlt || jung && r.e.gesext.faersen && !r.e.gesext.gesperrt.includes(t.kennung) && x.index >= grenzeSex;
+    if (!bald(x)) return 0;
+    const s = sex.get(x.kennung), jung = !x.kuh && (x.z.alter ?? 99) < r.e.gesext.alter_min;
+    const sx = s?.gewaehlt || jung && r.e.gesext.faersen && !r.e.gesext.gesperrt.includes(x.kennung) && x.index >= grenzeSex;
     return (x.kuh ? w.kalbungen : 100 - w.verluste) / 100 * (sx ? w.weiblich_gesext : w.weiblich_konv) / 100;
   };
-  const verkauf = verkaufsplan(r, erg, melk * w.remontierung / 100);
-  let summe = 0, grenze = null;
-  for (const x of erg) if (x.gruppe === "zucht") summe += x.kalb = kaelber(x);
-  for (const x of reihe) {
-    if (x.gruppe) continue;
-    if (summe < bedarf) { x.gruppe = "zucht"; summe += x.kalb = kaelber(x); grenze = x.index } else x.gruppe = x.kuh ? "fleisch" : "traeger";
-  }
+  // Trägertiere: zuerst freie Rinder, die ältesten vorn, dann freie Kühe, zuletzt schon belegte Tiere für die nächste Belegung
+  const rzr = x => { const v = r.tiere.get(x.kennung).w.RZR; return typeof v === "number" ? v : null };
+  const traegt = x => !x.womit && bald(x) && !(rzr(x) < 95 && rzr(x) != null) && (!x.kuh || !x.gruende.length && x.z.besamungen < 3);
+  const folge = (a, b) => !!a.z.belegt - !!b.z.belegt || a.kuh - b.kuh || (a.kuh ? 0 : (b.z.alter ?? 0) - (a.z.alter ?? 0)) || (a.index ?? 0) - (b.index ?? 0) || (a.kennung < b.kennung ? -1 : 1);
+  const gesetzt = erg.filter(x => x.womit === "embryo").length, frei = Math.max(0, e.embryonen - gesetzt), warten = erg.filter(x => x.stufe === "beobachten" && traegt(x)).length;
+  const sollMilch = bedarf - (gesetzt + Math.min(frei, warten)) * jeEmbryo;
+  let summe = 0, grenze = null; const milch = x => { x.womit = "milch"; summe += x.kalb = kaelber(x) };
+  for (const x of erg) if (x.womit === "milch" || !x.womit && (x.stufe === "elite" || x.stufe === "zucht" && x.hand.stufe)) milch(x);
+  for (const x of reihe) if (x.stufe === "zucht" && !x.womit && summe < sollMilch) { milch(x); grenze = x.index }
+  for (const x of erg.filter(traegt).sort((a, b) => (a.stufe === "zucht") - (b.stufe === "zucht") || folge(a, b)).slice(0, frei)) x.womit = "embryo";
+  let ausEmbryo = 0; for (const x of erg) { if (x.womit === "embryo") ausEmbryo += x.kalb = jeEmbryo; x.womit ??= "fleisch" }
   // Zum Vergleich: So viele Mütter reichen, wenn alle Zuchttiere gesextes Sperma bekommen
   let gesext_alle = 0, s2 = 0;
-  for (const x of reihe) if (["zucht", "traeger"].includes(x.gruppe) || x.gruppe === "fleisch" && !x.gruende.length && !x.hand) { if (s2 >= bedarf) break; const y = x.kuh || (x.z.alter ?? 99) >= r.e.gesext.alter_min - 12 ? (x.kuh ? w.kalbungen : 100 - w.verluste) / 100 * w.weiblich_gesext / 100 : 0; s2 += y; gesext_alle++ }
+  for (const x of reihe) if (x.womit === "milch") { if (s2 >= bedarf - ausEmbryo) break; s2 += bald(x) ? (x.kuh ? w.kalbungen : 100 - w.verluste) / 100 * w.weiblich_gesext / 100 : 0; gesext_alle++ }
   for (const x of erg) {
-    const t = r.tiere.get(x.kennung), rr = t.w.RZR;
-    if (x.gruppe === "abmelken" && x.rang && x.rang <= reihe.length * .1) x.hinweise.push("Genetisch unter den besten 10 % der Herde: Vor dem Abgang überlegen, ob du Embryonen gewinnen willst.");
-    if (x.gruppe === "zucht" && x.rang && x.rang <= 10) x.hinweise.push(`Rang ${x.rang} der Herde: auch als Spendertier für Embryonen interessant.`);
-    if (x.gruppe === "traeger" && typeof rr === "number" && rr < 95) x.hinweise.push(`Töchterfruchtbarkeit RZR ${kom(rr)}: für Embryonen eher zweite Wahl.`);
-    if (x.gruppe === "offen") x.hinweise.push("Bis Zuchtwerte da sind, ist ein Embryo oder eine Fleischrasse die sichere Wahl. Für die Zucht hilft eine genomische Untersuchung.");
-    x.embryo = x.gruppe === "traeger" ? !(typeof rr === "number" && rr < 95) : x.gruppe === "fleisch" && x.kuh && !x.gruende.length && x.z.besamungen < 3;
+    if (x.stufe === "abgang" && x.gruppe === "abmelken" && x.rang && x.rang <= reihe.length * .1) x.hinweise.push("Genetisch unter den besten 10 % der Herde: Vor dem Abgang überlegen, ob du Embryonen gewinnen willst.");
+    if (x.stufe === "elite" && x.rang <= 10) x.hinweise.push(`Rang ${x.rang} der Herde: auch als Spendertier für Embryonen interessant.`);
+    if (x.womit === "fleisch" && x.stufe === "zucht") x.hinweise.push("Der Bedarf an Kuhkälbern ist mit besseren Tieren schon gedeckt.");
+    if (x.womit === "fleisch" && rzr(x) != null && rzr(x) < 95) x.hinweise.push(`Töchterfruchtbarkeit RZR ${kom(rzr(x))}: für Embryonen eher zweite Wahl.`);
+    if (x.stufe === "beobachten" && x.index == null && r.gruppe(r.tiere.get(x.kennung)) === "Holstein" && !x.kandidat) x.hinweise.push("Eine genomische Untersuchung klärt, ob das Tier in die Zucht gehört.");
     const tragend = istTragend(r, x.z), wt = x.z.tragend ? "Tragend" : "Wahrscheinlich tragend";
     x.wann = x.gruppe === "abmelken" ? tragend ? wt + ": nach dieser Kalbung nicht mehr belegen" : x.z.belegt ? `Zuletzt am ${dat(x.z.belegt)} belegt: nicht noch einmal belegen` : x.kuh ? "Jetzt nicht mehr belegen" : "Nicht mehr belegen: mästen oder verkaufen"
+      : x.womit === "keine" && x.gruppe !== "verkauf" ? "Vor der nächsten Belegung klären"
       : x.z.belegt ? `${x.z.tragend ? "Tragend, belegt" : "Belegt"} am ${dat(x.z.belegt)}, gilt für die nächste Belegung` : !x.kuh && x.z.alter != null && x.z.alter < r.e.gesext.alter_min ? `${x.z.alter} Monate alt, gilt ab ${r.e.gesext.alter_min} Monaten` : "Gilt für die nächste Belegung";
     if (x.gruppe === "verkauf") x.wann = !x.kalbt ? "Von dir zum Verkauf vorgesehen" : x.kuh ? `Gekalbt am ${dat(x.kalbt)}, verkaufen bis etwa ${dat(plusTage(x.kalbt, MELKTAGE[1]))}` : `Kalbt etwa am ${dat(x.kalbt)}, Verkauf etwa ${dat(plusTage(x.kalbt, MELKTAGE[0]))} bis ${dat(plusTage(x.kalbt, MELKTAGE[1]))}`;
-    x.satz = x.hand ? "Von dir festgelegt" : x.gruende.length && x.gruppe !== "verkauf" ? x.gruende.map(y => y.text).join("; ") : x.vorschlag && x.index == null ? "Keine eigenen Zuchtwerte, nach den Eltern eher schwächer. Vor dem Verkauf untersuchen lassen" : x.index == null ? r.gruppe(t) === "Holstein" ? r.abdeckung(t.w) >= .5 ? `Nur ${rund(r.abdeckung(t.w))} % der Zuchtwerte bekannt` : "Keine Zuchtwerte bekannt" : `Rasse ${t.rasse}`
-      : `Rang ${x.rang} von ${x.von}` + (x.gruppe === "verkauf" ? ", für die eigene Herde sind bessere Färsen da" : x.gruppe === "zucht" ? ", wird für die Nachzucht gebraucht" : ", Nachzucht ist ohne dieses Tier gedeckt");
   }
-  const zahl = Object.fromEntries(Object.keys(GRUPPE).map(g => [g, erg.filter(x => x.gruppe === g).length]));
-  return {tiere: erg, von: new Map(erg.map(x => [x.kennung, x])), zahl, verkauf, melk, ziel: w.remontierung, roh: rund(roh), bedarf: rund(bedarf), erwartet: rund(summe), gesext_alle, verkaufbar: Math.max(0, rund((summe + e.extern - roh * (1 + e.sicherheit / 100)) * auf / 12, 1)), reicht: summe >= bedarf - .5, grenze, kurven: kv};
+  const zahl = {verkauf: erg.filter(x => x.gruppe === "verkauf").length};
+  for (const k in STUFE) zahl[k] = erg.filter(x => x.stufe === k).length;
+  for (const k in WOMIT) zahl[k] = erg.filter(x => x.womit === k).length;
+  summe += ausEmbryo;
+  return {tiere: erg, von: new Map(erg.map(x => [x.kennung, x])), zahl, verkauf, melk, ziel: w.remontierung, roh: rund(roh), bedarf: rund(bedarf), erwartet: rund(summe), ausEmbryo: rund(ausEmbryo), gesext_alle, verkaufbar: Math.max(0, rund((summe + e.extern - roh * (1 + e.sicherheit / 100)) * auf / 12, 1)), reicht: summe >= bedarf - .5, grenze, kurven: kv};
 }
