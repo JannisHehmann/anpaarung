@@ -110,6 +110,7 @@ export const GRUPPE = {
   traeger: {name: "Trägertier", kurz: "Trägertier", text: "Rind für einen Embryo, das eigene Kalb wird für die Nachzucht nicht gebraucht"},
   fleisch: {name: "Embryo oder Fleischrasse", kurz: "Embryo/Fleisch", text: "Kuh wird weiter belegt, aber nicht mit einem Milchbullen"},
   abmelken: {name: "Nur abmelken", kurz: "Abmelken", text: "nicht mehr belegen"},
+  verkauf: {name: "Verkaufsfärse", kurz: "Verkaufen", text: "nach dem Abkalben verkaufen, für die eigene Herde sind bessere da"},
   offen: {name: "Offen", kurz: "Offen", text: "zu wenige Zuchtwerte für eine Einteilung"}
 };
 const dat = s => s.split("-").reverse().join("."), kom = x => String(x).replace(".", ",");
@@ -129,11 +130,46 @@ export function gruende(r, t, z, a) {
   return g;
 }
 
+/** Wie viele der vorhandenen Rinder in den nächsten zwei Jahren zum ersten Mal kalben. Ohne Belegung zählt das übliche Erstkalbealter der Herde */
+export function aussicht(r, m, zustandVon) {
+  const tag = 864e5, monat = 30.44 * tag, jetzt = Date.parse(r.heute), alter = [];
+  for (const [o, l] of Object.entries(m?.k || {})) for (const [d, la] of l) { const g = r.tiere.get(o)?.geburt; if (la === 1 && g && jetzt - Date.parse(d) < 36 * monat) alter.push((Date.parse(d) - Date.parse(g)) / monat) }
+  alter.sort((a, b) => a - b);
+  const eka = alter.length >= 10 ? alter[alter.length >> 1] : 26, jahre = [0, 0];
+  for (const t of r.aktive) {
+    if (t.laktation || !t.geburt) continue;
+    const g = Date.parse(t.geburt), b = zustandVon(t).belegt, k = b ? Date.parse(b) + 280 * tag : 0, wann = k > jetzt ? k : g + eka * monat;
+    if (wann < jetzt && jetzt - g > 36 * monat) continue;                 // längst überfällig, damit ist nicht zu rechnen
+    const i = Math.floor(Math.max(0, wann - jetzt) / (365.25 * tag)); if (i < 2) jahre[i]++;
+  }
+  const eigen = r.aktive.filter(t => t.laktation).length * r.e.wirtschaft.remontierung / 100;
+  return {eka: rund(eka), eigen: rund(eigen), jahre: jahre.map(n => ({n, verkauf: rund(Math.max(0, n - eigen) / 12, 1)}))};
+}
+
+const MELKTAGE = [30, 60], SICHER = 60, plusTage = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+/** Tragende Rinder und frische Färsen: Die besten nach Index bleiben für den eigenen Bedarf dieses Zeitraums, von den übrigen gehen
+ *  höchstens so viele in den Verkauf, wie gewünscht sind. Tiere ohne Index bleiben, bis sie untersucht sind. Setzt x.gruppe */
+function verkaufsplan(r, erg, eigen) {
+  const ziel = r.e.einteilung.verkauf, jahre = (MELKTAGE[1] + 280 - SICHER) / 365.25, pool = []; let unsicher = 0;
+  for (const x of erg) {
+    const t = r.tiere.get(x.kennung), z = x.z;
+    if (r.gruppe(t) !== "Holstein") continue;
+    if (t.laktation === 1 && t.kalbung && z.tage >= 0 && z.tage <= MELKTAGE[1]) x.kalbt = t.kalbung;
+    else if (!t.laktation && z.belegt) { const her = tage(z.belegt, r.heute); if (her < SICHER) unsicher++; else if (her <= 310) x.kalbt = plusTage(z.belegt, 280) }
+    if (x.kalbt) pool.push(x);
+  }
+  const noetig = Math.ceil(eigen * jahre), frei = pool.filter(x => !x.hand && x.index != null && x.gruppe !== "abmelken").sort((a, b) => a.index - b.index || (a.kennung < b.kennung ? -1 : 1));
+  const hand = pool.filter(x => x.gruppe === "verkauf").length, n = Math.max(0, Math.min(pool.length - noetig, Math.round(ziel * 12 * jahre)) - hand);
+  if (ziel) for (const x of frei.slice(0, n)) { x.gruppe = "verkauf"; x.vorschlag = true }
+  return {bis: plusTage(r.heute, 280 - SICHER), pool: pool.length, noetig, unsicher, behalten: frei.filter(x => x.gruppe !== "verkauf").map(x => x.kennung), offen: pool.filter(x => x.index == null && x.gruppe !== "verkauf").map(x => x.kennung)};
+}
+
 /** ges: Ergebnis von gesext(), zustandVon: Kennung → zustand(). Liefert die Einteilung aller Tiere und die Nachzuchtrechnung */
 export function einteilen(r, m, zustandVon, ges) {
   const e = r.e.einteilung, w = r.e.wirtschaft, kv = kurven(m), sex = new Map(ges.tiere.map(x => [x.kennung, x]));
   const grenzeSex = Math.min(...ges.tiere.filter(x => x.gewaehlt).map(x => x.index), Infinity), melk = r.aktive.filter(t => t.laktation).length;
-  const roh = melk * w.remontierung / 100 / (1 - Math.min(w.verluste, 99) / 100), bedarf = Math.max(0, roh * (1 + e.sicherheit / 100) - e.extern);
+  // Der Sicherheitszuschlag gilt nur für den eigenen Bedarf: Fehlen Kälber, wird weniger verkauft
+  const auf = 1 - Math.min(w.verluste, 99) / 100, roh = melk * w.remontierung / 100 / auf, bedarf = Math.max(0, roh * (1 + e.sicherheit / 100) + 12 * e.verkauf / auf - e.extern);
   const erg = r.aktive.map(t => {
     const z = zustandVon(t), a = auswerten(m, kv, t.kennung, e.zellen), g = gruende(r, t, z, a), holstein = r.gruppe(t) === "Holstein", ab = r.abdeckung(t.w);
     const x = {kennung: t.kennung, kuh: !!t.laktation, z, a, gruende: g, hinweise: [], index: holstein && ab >= 70 ? rund(r.index(t.w), 1) : null, rang: null, von: null, gruppe: null, hand: !!GRUPPE[t.einteilung], deutlich: g.some(y => y.stufe === 2), kalb: 0};
@@ -151,6 +187,7 @@ export function einteilen(r, m, zustandVon, ges) {
     const sx = s?.gewaehlt || jung && r.e.gesext.faersen && !r.e.gesext.gesperrt.includes(t.kennung) && x.index >= grenzeSex;
     return (x.kuh ? w.kalbungen : 100 - w.verluste) / 100 * (sx ? w.weiblich_gesext : w.weiblich_konv) / 100;
   };
+  const verkauf = verkaufsplan(r, erg, melk * w.remontierung / 100);
   let summe = 0, grenze = null;
   for (const x of erg) if (x.gruppe === "zucht") summe += x.kalb = kaelber(x);
   for (const x of reihe) {
@@ -170,9 +207,10 @@ export function einteilen(r, m, zustandVon, ges) {
     const tragend = x.z.belegt && tage(x.z.belegt, r.heute) >= 60;
     x.wann = x.gruppe === "abmelken" ? tragend ? "Wahrscheinlich tragend: nach dieser Kalbung nicht mehr belegen" : x.z.belegt ? `Zuletzt am ${dat(x.z.belegt)} belegt: nicht noch einmal belegen` : "Jetzt nicht mehr belegen"
       : x.z.belegt ? `Belegt am ${dat(x.z.belegt)}, gilt für die nächste Belegung` : !x.kuh && x.z.alter != null && x.z.alter < r.e.gesext.alter_min ? `${x.z.alter} Monate alt, gilt ab ${r.e.gesext.alter_min} Monaten` : "Gilt für die nächste Belegung";
+    if (x.gruppe === "verkauf") x.wann = !x.kalbt ? "Von dir zum Verkauf vorgesehen" : x.kuh ? `Gekalbt am ${dat(x.kalbt)}, verkaufen bis etwa ${dat(plusTage(x.kalbt, MELKTAGE[1]))}` : `Kalbt etwa am ${dat(x.kalbt)}, Verkauf etwa ${dat(plusTage(x.kalbt, MELKTAGE[0]))} bis ${dat(plusTage(x.kalbt, MELKTAGE[1]))}`;
     x.satz = x.hand ? "Von dir festgelegt" : x.gruende.length ? x.gruende.map(y => y.text).join("; ") : x.index == null ? r.gruppe(t) === "Holstein" ? r.abdeckung(t.w) >= .5 ? `Nur ${rund(r.abdeckung(t.w))} % der Zuchtwerte bekannt` : "Keine Zuchtwerte bekannt" : `Rasse ${t.rasse}`
-      : `Rang ${x.rang} von ${x.von}` + (x.gruppe === "zucht" ? ", wird für die Nachzucht gebraucht" : ", Nachzucht ist ohne dieses Tier gedeckt");
+      : `Rang ${x.rang} von ${x.von}` + (x.gruppe === "verkauf" ? ", für die eigene Herde sind bessere Färsen da" : x.gruppe === "zucht" ? ", wird für die Nachzucht gebraucht" : ", Nachzucht ist ohne dieses Tier gedeckt");
   }
   const zahl = Object.fromEntries(Object.keys(GRUPPE).map(g => [g, erg.filter(x => x.gruppe === g).length]));
-  return {tiere: erg, von: new Map(erg.map(x => [x.kennung, x])), zahl, melk, ziel: w.remontierung, roh: rund(roh), bedarf: rund(bedarf), erwartet: rund(summe), gesext_alle, reicht: summe >= bedarf - .5, grenze, kurven: kv};
+  return {tiere: erg, von: new Map(erg.map(x => [x.kennung, x])), zahl, verkauf, melk, ziel: w.remontierung, roh: rund(roh), bedarf: rund(bedarf), erwartet: rund(summe), gesext_alle, verkaufbar: Math.max(0, rund((summe + e.extern - roh * (1 + e.sicherheit / 100)) * auf / 12, 1)), reicht: summe >= bedarf - .5, grenze, kurven: kv};
 }

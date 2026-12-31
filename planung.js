@@ -116,7 +116,7 @@ function satz(x, n, von) {
 
 /** Wie viele weibliche Kälber braucht die Herde, wie viele entstehen? */
 export function remontierung(r) {
-  const w = r.e.wirtschaft, melk = r.aktive.filter(t => t.laktation).length, bedarf = melk * w.remontierung / 100 / (1 - Math.min(w.verluste, 99) / 100);
+  const w = r.e.wirtschaft, melk = r.aktive.filter(t => t.laktation).length, bedarf = (melk * w.remontierung / 100 + 12 * r.e.einteilung.verkauf) / (1 - Math.min(w.verluste, 99) / 100);
   const kalb = melk * w.kalbungen / 100 + bedarf * (1 - w.verluste / 100), a = r.e.gesext.anteil / 100;
   const rest = w.weiblich_konv ? Math.max(0, bedarf - kalb * a * w.weiblich_gesext / 100) / (w.weiblich_konv / 100) : 0;
   return {kuehe: melk, bedarf: rund(bedarf), kalbungen: rund(kalb), weiblich: rund(kalb * (a * w.weiblich_gesext + (1 - a) * w.weiblich_konv) / 100), fleisch: Math.max(0, rund(kalb * (1 - a) - rest))};
